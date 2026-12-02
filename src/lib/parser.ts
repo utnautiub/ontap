@@ -203,9 +203,24 @@ function optionsOf(item: any): any[] | null {
 
 function looksLikeQuestion(item: any): boolean {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return false
+  if (looksLikeCard(item)) return true
   const q = pick(item, Q_KEYS)
   const opts = optionsOf(item)
   return !!(q && typeof q.value === 'string' && opts && opts.length >= 2)
+}
+
+// ---------- Thẻ ghi nhớ (mặt trước / mặt sau) ----------
+const FRONT_KEYS = ['front', 'term', 'matTruoc', 'mat_truoc', 'thuatNgu', 'thuat_ngu', 'tu', 'word', ...Q_KEYS]
+const BACK_KEYS = ['back', 'definition', 'meaning', 'matSau', 'mat_sau', 'dinhNghia', 'dinh_nghia', 'nghia', 'answerText', 'dapAnTuLuan']
+
+/** Thẻ: có type "card"/"flashcard"/"the", hoặc có mặt trước + mặt sau và không có phương án */
+function looksLikeCard(item: any): boolean {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return false
+  const type = String(item.type ?? item.kind ?? item.loai ?? '').toLowerCase()
+  const front = pick(item, FRONT_KEYS)
+  if (!front || typeof front.value !== 'string') return false
+  if (/^(card|flashcard|the|thẻ)$/.test(type)) return !!(pick(item, BACK_KEYS) || pick(item, ANS_KEYS))
+  return !!pick(item, BACK_KEYS) && !optionsOf(item)
 }
 
 function scoreArray(arr: any): number {
@@ -290,6 +305,33 @@ function normalize(arr: any[]): { questions: RawQuestion[]; problems: string[] }
   const seen = new Set<string>()
   const problems: string[] = []
   arr.forEach((it, i) => {
+    if (looksLikeCard(it)) {
+      let qid = it.qid != null ? String(it.qid) : it.id != null ? String(it.id) : String(i + 1)
+      if (seen.has(qid)) qid = `${qid}#${i + 1}`
+      seen.add(qid)
+      const back = pick(it, BACK_KEYS) ?? pick(it, ANS_KEYS)
+      const exp = pick(it, EXP_KEYS)
+      out.push({
+        kind: 'card',
+        qid,
+        displayQid: it.displayQid != null ? String(it.displayQid) : qid,
+        number: typeof it.number === 'number' ? it.number : i + 1,
+        group: it.group ?? it.groupId ?? null,
+        groupName: it.groupName || it.topic || it.chapter || it.chuong || it.category || null,
+        q: String(pick(it, FRONT_KEYS)!.value),
+        back: back ? (Array.isArray(back.value) ? back.value.join('\n') : String(back.value)) : '',
+        opts: [],
+        answer: -1,
+        explanation: exp ? (Array.isArray(exp.value) ? exp.value.join('\n') : String(exp.value)) : '',
+        hint: str(pick(it, HINT_KEYS)?.value),
+        tip: str(pick(it, TIP_KEYS)?.value),
+        difficulty: parseDifficulty(pick(it, DIFF_KEYS)?.value),
+        tags: parseTags(pick(it, TAG_KEYS)?.value),
+        source: str(pick(it, SRC_KEYS)?.value),
+        image: str(pick(it, IMG_KEYS)?.value),
+      })
+      return
+    }
     if (!looksLikeQuestion(it)) {
       problems.push(`Phần tử #${i + 1}: thiếu nội dung câu hỏi hoặc ít hơn 2 lựa chọn`)
       return

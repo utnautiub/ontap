@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
+import { InstallCard } from '@/components/PwaUI'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,7 +19,7 @@ import { useTheme } from '@/hooks/useTheme'
 import { FONT_SCALE } from '@/hooks/useSettingsEffects'
 import { clearAll, exportAll, getSettings, importAll, listSubjects, resetSettings, saveSettings, storageUsageKB } from '@/lib/storage'
 import { feedbackCorrect, feedbackWrong } from '@/lib/feedback'
-import type { FontScale, Settings } from '@/lib/types'
+import type { Accent, FontScale, Settings } from '@/lib/types'
 import { cn, downloadText } from '@/lib/utils'
 
 /** Nhóm nút chọn một trong nhiều giá trị, có nền trượt theo lựa chọn */
@@ -35,10 +36,10 @@ function Segmented<T extends string | number>({
 }) {
   const i = Math.max(0, options.findIndex((o) => o.value === value))
   return (
-    <div role="radiogroup" aria-label={label} className="relative inline-grid rounded-lg border bg-muted/50 p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+    <div role="radiogroup" aria-label={label} className="relative inline-grid rounded-xl border bg-muted/60 p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
       <span
         aria-hidden
-        className="absolute inset-y-1 rounded-md bg-background shadow-sm ring-1 ring-primary/30 transition-[left] duration-300 [transition-timing-function:cubic-bezier(0.34,1.4,0.64,1)]"
+        className="absolute inset-y-1 rounded-lg bg-card shadow-sm ring-1 ring-primary/30 transition-[left] duration-300 [transition-timing-function:cubic-bezier(0.34,1.4,0.64,1)]"
         style={{ left: `calc(${(i * 100) / options.length}% + 4px)`, width: `calc(${100 / options.length}% - 8px)` }}
       />
       {options.map((o) => (
@@ -59,6 +60,14 @@ function Segmented<T extends string | number>({
     </div>
   )
 }
+
+const ACCENTS: { id: Accent; label: string; c1: string; c2: string }[] = [
+  { id: 'blue', label: 'Xanh dương (mặc định)', c1: 'hsl(217 91% 50%)', c2: 'hsl(199 89% 45%)' },
+  { id: 'indigo', label: 'Chàm', c1: 'hsl(243 75% 59%)', c2: 'hsl(271 81% 56%)' },
+  { id: 'mint', label: 'Xanh mint', c1: 'hsl(164 86% 26%)', c2: 'hsl(187 85% 40%)' },
+  { id: 'rose', label: 'Hồng', c1: 'hsl(346 77% 49%)', c2: 'hsl(330 81% 58%)' },
+  { id: 'amber', label: 'Cam', c1: 'hsl(21 90% 38%)', c2: 'hsl(43 96% 46%)' },
+]
 
 function Row({ title, desc, children }: { title: string; desc?: ReactNode; children: ReactNode }) {
   return (
@@ -110,6 +119,11 @@ export default function SettingsPage() {
         <h1 className="text-3xl font-bold sm:text-4xl">Cài đặt</h1>
         <p className="mt-1 text-lg text-muted-foreground">Tuỳ chỉnh cách học cho phù hợp với bạn. Thay đổi được lưu ngay.</p>
       </div>
+
+      <section className="space-y-3">
+        <h2 className="text-xl font-bold">Ứng dụng</h2>
+        <InstallCard variant="settings" />
+      </section>
 
       <Section title="Học tập" desc="Áp dụng cho mọi môn học.">
         <Row title="Mục tiêu mỗi ngày" desc="Số câu bạn muốn làm mỗi ngày. Theo dõi ở trang Tổng quan.">
@@ -177,6 +191,32 @@ export default function SettingsPage() {
       </Section>
 
       <Section title="Hiển thị & phản hồi">
+        <Row title="Màu chủ đạo" desc="Màu đúng (xanh lá) và sai (đỏ) luôn giữ nguyên để dễ nhận biết.">
+          <div role="radiogroup" aria-label="Màu chủ đạo" className="flex flex-wrap gap-2">
+            {ACCENTS.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                role="radio"
+                aria-checked={s.accent === a.id}
+                aria-label={a.label}
+                title={a.label}
+                onClick={() => set({ accent: a.id, accentChosen: true })}
+                className={cn(
+                  'grid h-10 w-10 place-items-center rounded-full ring-offset-2 ring-offset-card transition-transform hover:scale-110',
+                  s.accent === a.id && 'ring-2 ring-foreground/70',
+                )}
+                style={{ background: `linear-gradient(135deg, ${a.c2}, ${a.c1})` }}
+              >
+                {s.accent === a.id && (
+                  <svg viewBox="0 0 24 24" className="h-5 w-5 animate-bounce-in text-white" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 12.5l4.5 4.5L19 7.5" />
+                  </svg>
+                )}
+              </button>
+            ))}
+          </div>
+        </Row>
         <Row title="Giao diện">
           <Segmented
             label="Giao diện"

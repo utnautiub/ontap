@@ -1,4 +1,8 @@
 export type Question = {
+  /** 'mcq' (mặc định) = câu trắc nghiệm; 'card' = thẻ ghi nhớ mặt trước/mặt sau */
+  kind?: 'mcq' | 'card'
+  /** Mặt sau của thẻ (chỉ có ở kind 'card') */
+  back?: string
   qid: string
   displayQid: string
   number: number
@@ -68,7 +72,16 @@ export type SubjectSummary = {
   groupCount: number
 }
 
-export type QStat = { c: number; w: number; last: 'c' | 'w'; t: number }
+export type QStat = {
+  c: number
+  w: number
+  last: 'c' | 'w'
+  t: number
+  /** Ôn tập ngắt quãng: mức thuộc 0–5 (0 = vừa sai) */
+  box?: number
+  /** Thời điểm đến hạn ôn lại (ms) */
+  due?: number
+}
 
 export type ExamRecord = {
   at: number
@@ -96,6 +109,10 @@ export type SessionItem = {
 
 export type Session = {
   id: string
+  /** Phạm vi của bài (vd. "<môn>:practice:g:<nhóm>"); mỗi key có một chỗ lưu riêng */
+  key: string
+  /** Lần cập nhật gần nhất */
+  updatedAt?: number
   subjectId: string
   mode: QuizMode
   title: string
@@ -113,6 +130,7 @@ export type Session = {
 }
 
 export type FontScale = 'sm' | 'md' | 'lg' | 'xl'
+export type Accent = 'indigo' | 'mint' | 'blue' | 'rose' | 'amber'
 
 export type Settings = {
   theme?: 'light' | 'dark'
@@ -140,6 +158,10 @@ export type Settings = {
   haptics: boolean
   /** Cỡ chữ */
   fontScale: FontScale
+  /** Màu chủ đạo */
+  accent: Accent
+  /** Người dùng đã tự chọn màu (nếu chưa → luôn dùng màu mặc định hiện hành) */
+  accentChosen?: boolean
   /** Giảm hiệu ứng chuyển động */
   reduceMotion: boolean
   // --- Thanh bên ---

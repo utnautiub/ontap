@@ -60,7 +60,8 @@ for (const [name, src] of [
 ] as const) {
   const t = parseQuizFile(src, name.endsWith('ts') ? 'a.ts' : 'a.js')
   const q = t.questions[0]
-  check(`${name}: 5 câu, 2 nhóm`, t.questions.length === 5 && t.groups.length === 2, [t.questions.length, t.groups.length])
+  check(`${name}: 7 mục (5 câu + 2 thẻ), 3 nhóm`, t.questions.length === 7 && t.groups.length === 3, [t.questions.length, t.groups.length])
+  check(`${name}: 2 thẻ ghi nhớ có mặt sau`, t.questions.filter((x) => x.kind === 'card' && x.back).length === 2, t.questions.slice(5))
   check(`${name}: SUBJECT`, t.meta.title === 'Mẫu – Tổng đài và chuyển mạch' && t.meta.examMinutes === 30 && t.meta.passPercent === 50 && t.meta.setSize === 20, t.meta)
   check(`${name}: hint/tip/source`, !!q.hint && !!q.tip && !!q.source, q)
   check(`${name}: optionNotes 4 mục`, q.optionNotes?.length === 4, q.optionNotes)
@@ -76,6 +77,16 @@ const vi = parseQuizFile(
 )
 check('tên trường tiếng Việt', vi.questions[0].hint === 'nghĩ kỹ' && vi.questions[0].difficulty === 3 && vi.questions[0].tags?.length === 2, vi.questions[0])
 check('note trong từng phương án', vi.questions[0].optionNotes?.[1] === 'đúng' && vi.questions[0].answer === 1, vi.questions[0])
+
+// Môn chỉ toàn thẻ, nhiều cách viết tên trường
+const cards = parseQuizFile(`export const QUESTIONS = [
+  { term: 'Router', definition: 'Bộ định tuyến' },
+  { matTruoc: 'Switch', matSau: 'Bộ chuyển mạch' },
+  { type: 'card', q: 'Thủ đô Việt Nam?', answer: 'Hà Nội' },
+]`, 'c.ts')
+check('Môn toàn thẻ: đọc được 3 thẻ', cards.questions.length === 3 && cards.questions.every((x) => x.kind === 'card'), cards.questions)
+check('Thẻ: type card + answer → mặt sau', cards.questions[2].back === 'Hà Nội', cards.questions[2])
+check('Thẻ không bị coi là câu thiếu đáp án', cards.problems.length === 0, cards.problems)
 
 if (failed) {
   console.log(`\n${failed} kiểm tra thất bại`)

@@ -10,6 +10,8 @@ export function GroupFilter({
   onChange,
   onPractice,
   onExam,
+  onCards,
+  resumeAt = {},
 }: {
   groups: GroupStat[]
   selected: Set<string>
@@ -17,6 +19,10 @@ export function GroupFilter({
   /** Ôn nhanh riêng một phần */
   onPractice?: (groupId: string) => void
   onExam?: (groupId: string) => void
+  /** Ôn phần này bằng thẻ ghi nhớ */
+  onCards?: (groupId: string) => void
+  /** Phần đang làm dở: id nhóm → số thứ tự câu đang dừng */
+  resumeAt?: Record<string, number>
 }) {
   const toggle = (id: string) => {
     const n = new Set(selected)
@@ -58,7 +64,7 @@ export function GroupFilter({
                   <div className="flex items-start justify-between gap-3">
                     <span className="font-medium leading-snug">
                       <span className="text-muted-foreground">Phần {i + 1}.</span> {g.name}
-                      {finished && <span className="ml-2 animate-bounce-in text-sm font-semibold text-primary">✓ Đã thuộc</span>}
+                      {finished && <span className="ml-2 animate-bounce-in text-sm font-semibold text-success">✓ Đã thuộc</span>}
                     </span>
                     <span className="shrink-0 tabular-nums text-muted-foreground">
                       {g.done}/{g.count}
@@ -71,15 +77,20 @@ export function GroupFilter({
                 </div>
               </label>
               {(onPractice || onExam) && (
-                <div className="flex shrink-0 gap-2 pl-8 @xl:pl-0">
+                <div data-group-actions className="flex shrink-0 gap-2 pl-8 @xl:pl-0">
                   {onPractice && (
-                    <Button size="sm" variant={g.done < g.count ? 'default' : 'outline'} onClick={() => onPractice(g.id)}>
-                      {g.done === 0 ? 'Học phần này' : g.done < g.count ? 'Học tiếp' : 'Ôn lại'}
+                    <Button size="sm" variant={resumeAt[g.id] || g.done < g.count ? 'default' : 'outline'} className={cn(resumeAt[g.id] && 'shine')} onClick={() => onPractice(g.id)}>
+                      {resumeAt[g.id] ? `Làm tiếp câu ${resumeAt[g.id]}` : g.done === 0 ? 'Học phần này' : g.done < g.count ? 'Học tiếp' : 'Ôn lại'}
                     </Button>
                   )}
                   {onExam && (
                     <Button size="sm" variant="outline" onClick={() => onExam(g.id)}>
                       Thi
+                    </Button>
+                  )}
+                  {onCards && (
+                    <Button size="sm" variant="outline" onClick={() => onCards(g.id)} title="Ôn phần này bằng thẻ ghi nhớ">
+                      Thẻ
                     </Button>
                   )}
                 </div>

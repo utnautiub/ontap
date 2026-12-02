@@ -38,6 +38,13 @@ const ORGANIZE: Row[] = [
   ['displayQid, number', 'string, number', 'Mã hiển thị và số thứ tự'],
 ]
 
+const CARD_ROWS: Row[] = [
+  ['type', '"card"', 'Đánh dấu mục này là thẻ ghi nhớ (không cần opts/answer)'],
+  ['front', 'string', 'Mặt trước: thuật ngữ, từ vựng, câu hỏi ngắn. Viết khác: term, matTruoc, q'],
+  ['back', 'string', 'Mặt sau: định nghĩa, nghĩa, đáp án. Viết khác: definition, matSau, answer'],
+  ['tip, explanation…', 'string', 'Dùng chung các trường hỗ trợ học như câu trắc nghiệm'],
+]
+
 const SUBJECT_ROWS: Row[] = [
   ['SUBJECT.name', 'string', 'Tên môn — tự dùng làm tên khi nạp file'],
   ['SUBJECT.description', 'string', 'Mô tả ngắn, hiện ở trang môn học'],
@@ -47,7 +54,7 @@ const SUBJECT_ROWS: Row[] = [
   ['GROUPS', 'mảng', 'Tên và thứ tự các nhóm; câu thiếu group được xếp theo khoảng from–to'],
 ]
 
-const DEMO: Question[] = parseQuizFile(TEMPLATE_TS, 'demo.ts').questions
+const DEMO: Question[] = parseQuizFile(TEMPLATE_TS, 'demo.ts').questions.filter((q) => q.kind !== 'card')
 
 /** Liệt kê các trường hỗ trợ học mà câu này có, để người soạn đề thấy tác dụng */
 function featuresOf(q: Question) {
@@ -261,6 +268,20 @@ export default function FormatGuidePage() {
         </CardHeader>
         <CardContent>
           <FieldTable rows={LEARNING} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Thẻ ghi nhớ (ôn kiểu khác ngoài trắc nghiệm)</CardTitle>
+          <CardDescription>
+            Thêm vào cùng mảng <code>QUESTIONS</code>. Hợp với thuật ngữ – định nghĩa, từ vựng – nghĩa, công thức, câu hỏi tự luận ngắn. Thẻ được ôn ở chế độ
+            “Thẻ ghi nhớ” (lật thẻ, tự chấm nhớ / chưa nhớ) và đi vào lịch “Ôn hôm nay”. Câu trắc nghiệm cũng ôn được dưới dạng thẻ.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <FieldTable rows={CARD_ROWS} />
+          <Code>{`{ "type": "card", "front": "PCM", "back": "Pulse Code Modulation — điều chế xung mã" }`}</Code>
         </CardContent>
       </Card>
 

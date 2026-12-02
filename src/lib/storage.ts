@@ -6,7 +6,8 @@
  *  tn.subjects         SubjectSummary[]
  *  tn.subject.<id>     Subject
  *  tn.progress.<id>    Progress
- *  tn.session          Session đang làm dở
+ *  tn.sessions         { key: Session } các bài đang làm dở (mỗi phần/đề một chỗ)
+ *  tn.activeSession    key của bài đang mở
  *  tn.result           Session vừa nộp (để xem kết quả)
  *  tn.settings         Settings
  */
@@ -16,7 +17,9 @@ const K = {
   subjects: 'tn.subjects',
   subject: (id: string) => `tn.subject.${id}`,
   progress: (id: string) => `tn.progress.${id}`,
-  session: 'tn.session',
+  session: 'tn.session', // phiên bản cũ, chỉ dùng để chuyển dữ liệu
+  sessions: 'tn.sessions',
+  active: 'tn.activeSession',
   result: 'tn.result',
   settings: 'tn.settings',
 }
@@ -97,12 +100,17 @@ export const DEFAULT_SETTINGS: Settings = {
   sound: false,
   haptics: true,
   fontScale: 'md',
+  accent: 'blue',
   reduceMotion: false,
   sidebarCollapsed: false,
   sidebarWidth: 272,
 }
 export function getSettings(): Settings {
-  return { ...DEFAULT_SETTINGS, ...read<Partial<Settings>>(K.settings, {}) }
+  const stored = read<Partial<Settings>>(K.settings, {})
+  const s = { ...DEFAULT_SETTINGS, ...stored }
+  // Chỉ giữ màu đã lưu nếu người dùng tự chọn; còn lại theo màu mặc định hiện hành (Xanh dương)
+  if (!stored.accentChosen) s.accent = DEFAULT_SETTINGS.accent
+  return s
 }
 export function saveSettings(patch: Partial<Settings>) {
   write(K.settings, { ...getSettings(), ...patch })
@@ -226,8 +234,10 @@ export function deleteSubject(id: string) {
     K.subjects,
     listSubjects().filter((x) => x.id !== id),
   )
-  const sess = getSession()
-  if (sess && sess.subjectId === id) write(K.session, null)
+  const all = getSessionMap()
+  const kept = Object.fromEntries(Object.entries(all).filter(([, s]) => s.subjectId !== id))
+  write(K.sessions, kept)
+  if (!kept[read<string | null>(K.active, null) ?? '']) write(K.active, null)
   const res = getResult()
   if (res && res.subjectId === id) write(K.result, null)
 }
@@ -241,18 +251,36 @@ function saveProgress(id: string, p: Progress) {
   write(K.progress(id), p)
 }
 
-export function recordAnswers(subjectId: string, results: { qid: string; correct: boolean }[]) {
+const MIN = 60_000
+const DAY = 24 * 60 * MIN
+/** Khoảng cách ôn lại theo mức thuộc 0..5: 10 phút, 1, 3, 7, 14, 30 ngày */
+export const REVIEW_INTERVALS = [10 * MIN, DAY, 3 * DAY, 7 * DAY, 14 * DAY, 30 * DAY]
+
+/** Thời điểm đến hạn ôn lại của một câu (tương thích dữ liệu cũ chưa có box/due) */
+export function dueAt(st: QStat) {
+  if (st.due) return st.due
+  const box = st.box ?? (st.last === 'c' ? 1 : 0)
+  return st.t + REVIEW_INTERVALS[box]
+}
+
+export function recordAnswers(subjectId: string, results: { qid: string; correct: boolean; hard?: boolean }[]) {
   if (!results.length) return
   const p = getProgress(subjectId)
   const stats = { ...p.stats }
   const t = Date.now()
   for (const r of results) {
-    const old: QStat = stats[r.qid] || { c: 0, w: 0, last: 'c', t }
+    const old: QStat | undefined = stats[r.qid]
+    // Ôn tập ngắt quãng (hộp Leitner): đúng → lên 1 mức, hẹn ôn xa hơn; sai → về mức 0, ôn lại sau 10 phút
+    const prevBox = old ? (old.box ?? (old.last === 'c' ? 1 : 0)) : 0
+    // "Hơi khó" (thẻ ghi nhớ): tính là nhớ nhưng không lên mức → vẫn được hẹn ôn sớm
+    const box = !r.correct ? 0 : r.hard ? Math.max(1, prevBox) : Math.min(REVIEW_INTERVALS.length - 1, prevBox + 1)
     stats[r.qid] = {
-      c: old.c + (r.correct ? 1 : 0),
-      w: old.w + (r.correct ? 0 : 1),
+      c: (old?.c ?? 0) + (r.correct ? 1 : 0),
+      w: (old?.w ?? 0) + (r.correct ? 0 : 1),
       last: r.correct ? 'c' : 'w',
       t,
+      box,
+      due: t + REVIEW_INTERVALS[box],
     }
   }
   saveProgress(subjectId, { ...p, stats })
@@ -293,12 +321,72 @@ export function resetProgress(subjectId: string) {
   saveProgress(subjectId, EMPTY_PROGRESS)
 }
 
-// ---------- session ----------
-export function getSession(): Session | null {
-  return read<Session | null>(K.session, null)
+// ---------- bài đang làm ----------
+/*
+ * Mỗi phạm vi (một phần, một đề thi, ôn câu sai...) có chỗ lưu riêng theo `key`, nên có thể
+ * đang làm dở nhiều bài cùng lúc: chuyển sang phần khác không mất vị trí của phần cũ.
+ * "Bài đang mở" (active) là bài trang làm bài hiển thị.
+ */
+function getSessionMap(): Record<string, Session> {
+  return read<Record<string, Session> | null>(K.sessions, null) ?? {}
 }
+
+/** Chuyển dữ liệu từ phiên bản cũ (chỉ lưu 1 bài) — chạy 1 lần khi web khởi động, không chạy trong lúc vẽ */
+function migrateLegacySession() {
+  try {
+    const raw = localStorage.getItem(K.session)
+    if (!raw) return
+    const legacy = JSON.parse(raw) as Session | null
+    localStorage.removeItem(K.session)
+    if (!legacy || !Array.isArray(legacy.items)) return
+    const s = { ...legacy, key: legacy.key ?? legacy.id }
+    const map = JSON.parse(localStorage.getItem(K.sessions) || '{}') as Record<string, Session>
+    if (!map[s.key]) map[s.key] = s
+    localStorage.setItem(K.sessions, JSON.stringify(map))
+    if (!localStorage.getItem(K.active)) localStorage.setItem(K.active, JSON.stringify(s.key))
+  } catch {
+    /* dữ liệu cũ hỏng: bỏ qua */
+  }
+}
+if (typeof window !== 'undefined') migrateLegacySession()
+
+/** Bài đang mở */
+export function getSession(): Session | null {
+  const key = read<string | null>(K.active, null)
+  return key ? (getSessionMap()[key] ?? null) : null
+}
+
+/** Lưu bài và đặt làm bài đang mở. null = xoá bài đang mở (đã nộp / bỏ). */
 export function saveSession(s: Session | null) {
-  write(K.session, s)
+  const map = { ...getSessionMap() }
+  if (!s) {
+    const key = read<string | null>(K.active, null)
+    if (key) delete map[key]
+    write(K.sessions, map)
+    write(K.active, null)
+    return
+  }
+  map[s.key] = { ...s, updatedAt: Date.now() }
+  write(K.sessions, map)
+  if (read<string | null>(K.active, null) !== s.key) write(K.active, s.key)
+}
+
+export function getSessionByKey(key: string): Session | null {
+  return getSessionMap()[key] ?? null
+}
+
+export function deleteSession(key: string) {
+  const map = { ...getSessionMap() }
+  delete map[key]
+  write(K.sessions, map)
+  if (read<string | null>(K.active, null) === key) write(K.active, null)
+}
+
+/** Các bài đang làm dở (đã trả lời ít nhất 1 câu), mới nhất trước */
+export function listSessions(): Session[] {
+  return Object.values(getSessionMap())
+    .filter((s) => Object.keys(s.answers).length > 0 || s.idx > 0)
+    .sort((a, b) => (b.updatedAt ?? b.startedAt) - (a.updatedAt ?? a.startedAt))
 }
 export function getResult(): Session | null {
   return read<Session | null>(K.result, null)

@@ -1,4 +1,4 @@
-# Ôn luyện trắc nghiệm
+# Ôn Tập
 
 Web ôn trắc nghiệm nhiều môn học — React + Vite + Tailwind + shadcn/ui, chủ đạo xanh mint.
 Mỗi môn là một file `.ts` / `.js` / `.json`; dữ liệu và tiến độ lưu trong localStorage của trình duyệt.

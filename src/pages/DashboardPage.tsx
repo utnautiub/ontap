@@ -5,12 +5,14 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { OptionButton } from '@/components/quiz/OptionButton'
 import { ActivityHeatmap } from '@/components/ActivityHeatmap'
+import { ResumeList } from '@/components/ResumeList'
+import { InstallCard } from '@/components/PwaUI'
 import { useStore } from '@/hooks/useStore'
 import { useCountUp } from '@/hooks/useCountUp'
 import { useSessionStarter } from '@/hooks/useSessionStarter'
-import { dayKey, getActivity, getProgress, getSession, getSettings, getSubject, listSubjects, recordAnswers } from '@/lib/storage'
+import { dayKey, getActivity, getProgress, getSettings, getSubject, listSubjects, recordAnswers } from '@/lib/storage'
 import { buildInsights, pickQuickQuestion, streakDays, suggestNext, type Insight } from '@/lib/insights'
-import { createGroupPractice, createListSession } from '@/lib/quiz'
+import { createGroupPractice, createListSession, createReviewSession, dueCardsOnly, dueCount, dueQuestions, masteredCount } from '@/lib/quiz'
 import { feedbackCorrect, feedbackWrong } from '@/lib/feedback'
 import { Markdown } from '@/lib/markdown'
 import { cn } from '@/lib/utils'
@@ -159,7 +161,7 @@ function QuickQuestion() {
   }
   return (
     <Card className="p-5 sm:p-6">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
         <p className="text-sm font-bold uppercase tracking-wide text-primary">Câu hỏi nhanh</p>
         <Button
           variant="ghost"
@@ -193,11 +195,70 @@ function QuickQuestion() {
         </div>
         {answered && q.explanation && (
           <div className={cn('mt-4 animate-fade-up border-l-4 py-1 pl-4', choice === q.answer ? 'border-primary' : 'border-destructive')}>
-            <p className={cn('font-bold', choice === q.answer ? 'text-primary' : 'text-destructive')}>{choice === q.answer ? 'Đúng rồi!' : 'Chưa đúng.'}</p>
+            <p className={cn('font-bold', choice === q.answer ? 'text-success' : 'text-destructive')}>{choice === q.answer ? 'Đúng rồi!' : 'Chưa đúng.'}</p>
             <Markdown text={q.explanation.split(/\n{2,}/)[0]} className="mt-1 text-sm leading-relaxed" />
           </div>
         )}
       </div>
+    </Card>
+  )
+}
+
+/** Ôn tập ngắt quãng: các câu đến hạn ôn hôm nay, theo từng môn */
+function DueReview({ onStart }: { onStart: (subjectId: string) => void }) {
+  const rows = listSubjects()
+    .map((s) => {
+      const subj = getSubject(s.id)
+      if (!subj) return null
+      const p = getProgress(s.id)
+      return { id: s.id, name: s.name, due: dueCount(subj, p), mastered: masteredCount(subj, p), total: s.count }
+    })
+    .filter((r): r is NonNullable<typeof r> => !!r)
+  const totalDue = rows.reduce((a, r) => a + r.due, 0)
+  const totalMastered = rows.reduce((a, r) => a + r.mastered, 0)
+  const top = [...rows].sort((a, b) => b.due - a.due)[0]
+  return (
+    <Card className={cn('overflow-hidden', totalDue > 0 && 'border-primary/40')}>
+      <div className="flex flex-col gap-4 p-5 @xl:flex-row @xl:items-center sm:p-6">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-bold uppercase tracking-wide text-primary">Ôn hôm nay</p>
+          {totalDue > 0 ? (
+            <>
+              <p className="mt-1 text-2xl font-bold">
+                {totalDue} câu đến hạn ôn lại
+              </p>
+              <p className="text-muted-foreground">Ôn đúng lúc sắp quên giúp nhớ lâu nhất. Câu làm đúng sẽ được hẹn ôn xa dần: 1 → 3 → 7 → 14 → 30 ngày.</p>
+            </>
+          ) : (
+            <>
+              <p className="mt-1 text-2xl font-bold">Không có câu nào đến hạn</p>
+              <p className="text-muted-foreground">Học thêm phần mới ở bên dưới — câu bạn làm hôm nay sẽ được nhắc ôn lại đúng lúc.</p>
+            </>
+          )}
+          <p className="mt-1 text-sm text-muted-foreground">
+            Đã thuộc chắc <b className="text-foreground">{totalMastered}</b> câu (đúng qua nhiều lần ôn).
+          </p>
+        </div>
+        {totalDue > 0 && top && (
+          <Button size="lg" className="shine shrink-0" onClick={() => onStart(top.id)}>
+            Ôn {top.due} câu{rows.filter((r) => r.due).length > 1 ? ` · ${top.name}` : ''}
+          </Button>
+        )}
+      </div>
+      {rows.filter((r) => r.due).length > 1 && (
+        <ul className="divide-y border-t">
+          {rows
+            .filter((r) => r.due)
+            .map((r) => (
+              <li key={r.id} className="flex items-center justify-between gap-3 px-5 py-2.5 sm:px-6">
+                <span className="truncate">{r.name}</span>
+                <Button size="sm" variant="outline" onClick={() => onStart(r.id)}>
+                  Ôn {r.due} câu
+                </Button>
+              </li>
+            ))}
+        </ul>
+      )}
     </Card>
   )
 }
@@ -211,8 +272,6 @@ export default function DashboardPage() {
   const activity = getActivity()
   const today = activity[dayKey()]?.n ?? 0
   const streak = streakDays(activity)
-  const session = getSession()
-  const sessionSubject = session ? getSubject(session.subjectId) : null
 
   // Thống kê 7 ngày
   const week = useMemo(() => {
@@ -263,19 +322,8 @@ export default function DashboardPage() {
         </p>
       </section>
 
-      {session && sessionSubject && (
-        <div className="flex animate-slide-in-left flex-col gap-4 rounded-lg border-l-4 border-primary bg-accent/60 px-5 py-4 @xl:flex-row @xl:items-center">
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold">Bạn đang làm dở: {session.title}</p>
-            <p className="text-muted-foreground">
-              {sessionSubject.name} · đã trả lời {Object.keys(session.answers).length}/{session.items.length} câu
-            </p>
-          </div>
-          <Button asChild className="shine">
-            <Link to={`/s/${session.subjectId}/quiz`}>Làm tiếp</Link>
-          </Button>
-        </div>
-      )}
+      <ResumeList />
+      <InstallCard />
 
       {!subjects.length ? (
         <Card className="p-6 sm:p-8">
@@ -301,7 +349,18 @@ export default function DashboardPage() {
         </Card>
       ) : (
         <>
-          <div className="grid gap-5 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+          <DueReview
+            onStart={(sid) => {
+              const subj = getSubject(sid)
+              if (!subj) return
+              const p = getProgress(sid)
+              // Chỉ có thẻ đến hạn → ôn bằng chế độ thẻ; có câu trắc nghiệm đến hạn → lượt ôn trắc nghiệm
+              if (dueQuestions(subj, p).length === 0 && dueCardsOnly(subj, p) > 0) navigate(`/s/${sid}/cards?scope=due`)
+              else start(createReviewSession(subj, p, settings.shuffleOptions), 'Không có câu nào đến hạn ôn.')
+            }}
+          />
+
+          <div className="grid gap-5 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] [&>*]:min-w-0">
             <Card className="flex items-center gap-5 p-5">
               <GoalRing value={today} goal={settings.dailyGoal} />
               <div className="min-w-0">
@@ -312,7 +371,7 @@ export default function DashboardPage() {
                 </Link>
               </div>
             </Card>
-            <Card className="stagger grid grid-cols-3 gap-px overflow-hidden bg-border [&>*]:bg-card">
+            <Card className="stagger grid grid-cols-3 gap-px overflow-hidden bg-border [&>*]:flex [&>*]:flex-col [&>*]:justify-center [&>*]:bg-card">
               <Tile label="ngày liên tiếp" value={streak} />
               <Tile label="câu trong 7 ngày" value={week.n} />
               <Tile label="đúng (7 ngày)" value={week.acc} suffix="%" />
@@ -321,7 +380,7 @@ export default function DashboardPage() {
 
           <InsightCarousel items={insights} onStudy={studySubject} />
 
-          <div className="grid items-start gap-5 @3xl:grid-cols-2">
+          <div className="grid items-start gap-5 @3xl:grid-cols-2 [&>*]:min-w-0">
             <div className="space-y-5">
               {next && (
                 <Card className="p-5 sm:p-6">
@@ -344,46 +403,48 @@ export default function DashboardPage() {
               <QuickQuestion />
             </div>
 
+            <div className="space-y-5">
+              <Card className="p-5 sm:p-6">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="text-sm font-bold uppercase tracking-wide text-primary">Tiến độ các môn</p>
+                  <Link to="/subjects" className="text-sm text-muted-foreground hover:text-foreground">
+                    Tất cả →
+                  </Link>
+                </div>
+                <ul className="stagger mt-3 divide-y">
+                  {subjects.slice(0, 8).map((s) => {
+                    const stats = Object.values(getProgress(s.id).stats)
+                    const done = Math.min(s.count, stats.length)
+                    const right = stats.filter((x) => x.last === 'c').length
+                    return (
+                      <li key={s.id} className="py-3">
+                        <Link to={`/s/${s.id}`} className="group block">
+                          <div className="flex items-baseline justify-between gap-3">
+                            <span className="truncate font-medium group-hover:text-primary" title={s.name}>
+                              {s.name}
+                            </span>
+                            <span className="shrink-0 text-sm tabular-nums text-muted-foreground">
+                              {done}/{s.count}
+                            </span>
+                          </div>
+                          <div className="relative mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted" title={`Đã làm ${done}, đang đúng ${right}`}>
+                            <div className="grow-x absolute inset-y-0 left-0 bg-primary/30" style={{ width: `${(done / Math.max(1, s.count)) * 100}%` }} />
+                            <div className="grow-x absolute inset-y-0 left-0 bg-primary" style={{ width: `${(right / Math.max(1, s.count)) * 100}%` }} />
+                          </div>
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+                <p className="mt-3 text-xs text-muted-foreground">Phần đậm: câu đang trả lời đúng · phần nhạt: câu đã làm.</p>
+              </Card>
             <Card className="p-5 sm:p-6">
-              <div className="flex items-baseline justify-between gap-3">
-                <p className="text-sm font-bold uppercase tracking-wide text-primary">Tiến độ các môn</p>
-                <Link to="/subjects" className="text-sm text-muted-foreground hover:text-foreground">
-                  Tất cả →
-                </Link>
-              </div>
-              <ul className="stagger mt-3 divide-y">
-                {subjects.slice(0, 8).map((s) => {
-                  const stats = Object.values(getProgress(s.id).stats)
-                  const done = Math.min(s.count, stats.length)
-                  const right = stats.filter((x) => x.last === 'c').length
-                  return (
-                    <li key={s.id} className="py-3">
-                      <Link to={`/s/${s.id}`} className="group block">
-                        <div className="flex items-baseline justify-between gap-3">
-                          <span className="truncate font-medium group-hover:text-primary" title={s.name}>
-                            {s.name}
-                          </span>
-                          <span className="shrink-0 text-sm tabular-nums text-muted-foreground">
-                            {done}/{s.count}
-                          </span>
-                        </div>
-                        <div className="relative mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted" title={`Đã làm ${done}, đang đúng ${right}`}>
-                          <div className="grow-x absolute inset-y-0 left-0 bg-primary/30" style={{ width: `${(done / Math.max(1, s.count)) * 100}%` }} />
-                          <div className="grow-x absolute inset-y-0 left-0 bg-primary" style={{ width: `${(right / Math.max(1, s.count)) * 100}%` }} />
-                        </div>
-                      </Link>
-                    </li>
-                  )
-                })}
-              </ul>
-              <p className="mt-3 text-xs text-muted-foreground">Phần đậm: câu đang trả lời đúng · phần nhạt: câu đã làm.</p>
+              <p className="mb-3 text-sm font-bold uppercase tracking-wide text-primary">Lịch học của bạn</p>
+              <ActivityHeatmap activity={activity} goal={settings.dailyGoal} />
             </Card>
+            </div>
           </div>
 
-          <Card className="p-5 sm:p-6">
-            <p className="mb-3 text-sm font-bold uppercase tracking-wide text-primary">Lịch học của bạn</p>
-            <ActivityHeatmap activity={activity} goal={settings.dailyGoal} />
-          </Card>
         </>
       )}
       {!subjects.length && <InsightCarousel items={insights} onStudy={studySubject} />}

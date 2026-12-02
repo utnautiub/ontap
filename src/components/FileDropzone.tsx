@@ -54,9 +54,9 @@ export function FileDropzone({ onFiles, onPaste, compact, title, hint, openSigna
           handle(e.dataTransfer.files)
         }}
         className={cn(
-          'flex cursor-pointer flex-col gap-4 rounded-lg border-2 border-dashed transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring @xl:flex-row @xl:items-center @xl:justify-between',
+          'flex cursor-pointer flex-col gap-4 rounded-2xl border-2 border-dashed transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring @xl:flex-row @xl:items-center @xl:justify-between',
           compact ? 'px-5 py-5' : 'px-6 py-8',
-          drag ? 'scale-[1.015] border-primary bg-accent' : 'border-border hover:border-primary/60 hover:bg-accent/30',
+          drag ? 'scale-[1.015] border-primary bg-accent' : 'border-border bg-card/60 hover:border-primary/60 hover:bg-accent/40',
         )}
       >
         <div className="space-y-1">

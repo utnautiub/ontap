@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { dayKey, type DayActivity } from '@/lib/storage'
 import { cn } from '@/lib/utils'
 
@@ -13,14 +13,32 @@ function level(n: number, goal: number) {
   if (n < goal * 2) return 3
   return 4
 }
-const LEVEL_CLASS = ['bg-[hsl(var(--heat-0))]', 'bg-[hsl(var(--heat-1))]', 'bg-[hsl(var(--heat-2))]', 'bg-[hsl(var(--heat-3))]', 'bg-[hsl(var(--heat-4))]']
+// Bậc đậm dần của màu chủ đạo (tự đổi theo màu chủ đạo + sáng/tối)
+const LEVEL_CLASS = ['bg-muted', 'bg-primary/20', 'bg-primary/40', 'bg-primary/70', 'bg-primary']
 
 /**
  * Lịch hoạt động: mỗi cột 1 tuần (T2→CN), mỗi ô 1 ngày; màu mint đậm dần theo số câu đã làm.
  * Rê chuột / focus vào ô để xem chi tiết.
  */
-export function ActivityHeatmap({ activity, goal, weeks = 17 }: { activity: Record<string, DayActivity>; goal: number; weeks?: number }) {
+export function ActivityHeatmap({ activity, goal }: { activity: Record<string, DayActivity>; goal: number }) {
   const [hover, setHover] = useState<{ key: string; label: string; x: number; y: number } | null>(null)
+  // Số tuần tự co giãn cho vừa chiều ngang thẻ (8 → 53 tuần)
+  const boxRef = useRef<HTMLDivElement>(null)
+  const [weeks, setWeeks] = useState(17)
+  useLayoutEffect(() => {
+    const el = boxRef.current
+    if (!el) return
+    const fit = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+      const cell = rem * 0.875 + 3
+      const labels = rem * 1.6
+      setWeeks(Math.max(8, Math.min(53, Math.floor((el.clientWidth - labels) / cell))))
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   const { cols, months, totalN, activeDays } = useMemo(() => {
     const today = new Date()
@@ -53,7 +71,7 @@ export function ActivityHeatmap({ activity, goal, weeks = 17 }: { activity: Reco
   }, [activity, weeks])
 
   return (
-    <div className="space-y-3">
+    <div ref={boxRef} className="space-y-3">
       <p className="text-sm text-muted-foreground">
         {weeks} tuần qua: <b className="text-foreground">{totalN}</b> câu trong <b className="text-foreground">{activeDays}</b> ngày học.
       </p>
@@ -97,8 +115,8 @@ export function ActivityHeatmap({ activity, goal, weeks = 17 }: { activity: Reco
                         onBlur={() => setHover(null)}
                         className={cn(
                           'h-3.5 w-3.5 rounded-[3px] outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring',
-                          future ? 'opacity-0' : cn(LEVEL_CLASS[level(n, goal)], 'hover:scale-125'),
-                          key === dayKey() && 'ring-1 ring-foreground/40',
+                          future ? 'border border-dashed border-border bg-transparent' : cn(LEVEL_CLASS[level(n, goal)], 'hover:scale-125'),
+                          key === dayKey() && 'ring-2 ring-inset ring-foreground/50',
                           hover?.key === key && 'scale-125',
                         )}
                       />

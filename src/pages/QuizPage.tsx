@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { ArrowLeft, ArrowRight, Bookmark, BookmarkCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, LayoutGrid, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -27,12 +28,13 @@ import {
   getSession,
   getSubject,
   getSettings,
+  listSessions,
   recordAnswers,
   saveResult,
   saveSession,
   toggleMark,
 } from '@/lib/storage'
-import { correctDisplayIndex, grade, isCorrectChoice, questionMap, remapExplanation, shuffle } from '@/lib/quiz'
+import { correctDisplayIndex, grade, isCorrectChoice, questionMap, remapExplanation, restartSession, shuffle } from '@/lib/quiz'
 import type { Question, Session } from '@/lib/types'
 import { cn, DIFFICULTY } from '@/lib/utils'
 import { confetti } from '@/lib/confetti'
@@ -42,7 +44,15 @@ import { ScrollFade } from '@/components/ScrollFade'
 /** Bắt đầu lượt mới (kể cả cùng trang) thì dựng lại toàn bộ trạng thái: chuỗi đúng, gợi ý... */
 export default function QuizPage() {
   useStore()
-  return <QuizPageInner key={getSession()?.id ?? 'none'} />
+  const { id = '' } = useParams()
+  const cur = getSession()
+  // Bài đang mở thuộc môn khác → tự mở bài dở gần nhất của môn này (nếu có)
+  useEffect(() => {
+    if (cur?.subjectId === id) return
+    const mine = listSessions().find((s) => s.subjectId === id)
+    if (mine) saveSession(mine)
+  }, [cur?.subjectId, id])
+  return <QuizPageInner key={cur?.id ?? 'none'} />
 }
 
 function QuizPageInner() {
@@ -56,7 +66,9 @@ function QuizPageInner() {
   const map = useMemo(() => (subject ? questionMap(subject) : new Map<string, Question>()), [subject])
   const [navOpen, setNavOpen] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [restartOpen, setRestartOpen] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
+  const touch = useRef<{ x: number; y: number; t: number } | null>(null)
   const [hintFor, setHintFor] = useState<number | null>(null)
   const [expFor, setExpFor] = useState<number | null>(null)
   const [autoNextIn, setAutoNextIn] = useState<number | null>(null)
@@ -149,7 +161,6 @@ function QuizPageInner() {
             ? [{ qid: item.qid, order: active.shuffled ? shuffle(item.order) : item.order, retry: true }]
             : []
         update({ answers: { ...active.answers, [idx]: d }, ...(retry.length ? { items: [...active.items, ...retry] } : {}) })
-        if (retry.length) toast('Câu này sẽ được hỏi lại ở cuối lượt', { duration: 1500 })
         if (q.answer >= 0) {
           recordAnswers(id, [{ qid: q.qid, correct: ok }])
           const n = ok ? streak + 1 : 0
@@ -178,7 +189,7 @@ function QuizPageInner() {
   // Cuộn lên đầu câu khi đổi câu (nếu thẻ câu hỏi đang khuất)
   useEffect(() => {
     const el = cardRef.current
-    if (el && el.getBoundingClientRect().top < 64) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (el && el.getBoundingClientRect().top < 140) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [idx])
 
   // Phím tắt
@@ -236,6 +247,12 @@ function QuizPageInner() {
 
   const total = active.items.length
   const answeredCount = Object.keys(active.answers).length
+  // Đếm theo câu gốc: câu hỏi lại không làm "x/22" nhảy thành "x/23"
+  const baseTotal = active.items.filter((it) => !it.retry).length
+  const retryTotal = total - baseTotal
+  const retryPos = item?.retry ? active.items.slice(0, idx + 1).filter((it) => it.retry).length : 0
+  // Câu sai này đã được xếp lịch hỏi lại ở cuối lượt chưa?
+  const willRetry = !!item && !item.retry && revealed && active.items.some((it, i) => i > idx && it.retry && it.qid === item.qid)
   const marks = new Set(progress.marks)
 
   const statuses: NavStatus[] = active.items.map((it, i) => {
@@ -282,7 +299,7 @@ function QuizPageInner() {
       {isPractice ? (
         <>
           {' · '}
-          <span className="text-primary">
+          <span className="text-success">
             đúng <b className="tabular-nums">{correctSoFar}</b>
           </span>
           {' · '}
@@ -300,31 +317,65 @@ function QuizPageInner() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      {/* Thanh trên */}
-      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Link to={`/s/${id}`} className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="h-4 w-4" /> Tạm dừng
+      {/* Thanh trên: ghim khi cuộn để luôn thấy đồng hồ và danh sách câu */}
+      <div className="sticky top-14 z-20 -mx-4 mb-6 border-b bg-background/95 px-4 pb-3 pt-2 backdrop-blur sm:-mx-6 sm:px-6">
+      <div className="flex items-center gap-x-3 gap-y-2">
+        <Link to={`/s/${id}`} className="inline-flex shrink-0 items-center gap-1.5 text-muted-foreground hover:text-foreground" title="Tạm dừng — bài được lưu, quay lại lúc nào cũng làm tiếp">
+          <ArrowLeft className="h-4 w-4" /> <span className="hidden @md:inline">Tạm dừng</span>
         </Link>
-        <p className="min-w-0 flex-1 truncate text-muted-foreground">
-          <span className="font-medium text-foreground">{active.title}</span> · {subject.name}
+        <p className="min-w-0 flex-1 truncate text-muted-foreground" title={`${active.title} · ${subject.name}`}>
+          <span className="font-medium text-foreground">{active.title}</span>
+          <span className="hidden @xl:inline"> · {subject.name}</span>
         </p>
         {active.deadline && <Timer deadline={active.deadline} onExpire={() => finish(true)} />}
-        <Button variant="outline" className="@3xl:hidden" onClick={() => setNavOpen(true)}>
-          Danh sách câu
+        {answeredCount > 0 && (
+          <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setRestartOpen(true)} title="Bỏ các câu đã trả lời trong lượt này và làm lại từ câu 1">
+            <RotateCcw /> <span className="hidden @md:inline">Làm lại từ đầu</span>
+          </Button>
+        )}
+        <Button variant="outline" className="shrink-0 tabular-nums @3xl:hidden" onClick={() => setNavOpen(true)} title="Danh sách câu" aria-label={`Danh sách câu (đã làm ${answeredCount}/${total})`}>
+          <LayoutGrid /> {answeredCount}/{total}
         </Button>
       </div>
-      <Progress value={(answeredCount / total) * 100} className="mb-8 h-1.5" indicatorClassName="duration-500 ease-out" />
+      <Progress value={(answeredCount / total) * 100} className="mt-2.5 h-1.5" indicatorClassName="duration-500 ease-out" />
+      </div>
 
       <div className="grid gap-8 @3xl:grid-cols-[minmax(0,1fr)_260px]">
-        <div ref={cardRef} className="scroll-mt-20 space-y-6">
+        <div
+          ref={cardRef}
+          className="scroll-mt-32 space-y-6"
+          // Vuốt ngang trên điện thoại: trái → câu tiếp, phải → câu trước
+          onTouchStart={(e) => {
+            const t = e.touches[0]
+            touch.current = { x: t.clientX, y: t.clientY, t: Date.now() }
+          }}
+          onTouchEnd={(e) => {
+            const st = touch.current
+            touch.current = null
+            if (!st) return
+            const t = e.changedTouches[0]
+            const dx = t.clientX - st.x
+            const dy = t.clientY - st.y
+            if (Date.now() - st.t < 600 && Math.abs(dx) > 70 && Math.abs(dy) < Math.abs(dx) * 0.5) go(dx < 0 ? idx + 1 : idx - 1)
+          }}
+        >
           <div className="space-y-6">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="text-lg font-bold tabular-nums text-primary">
-                Câu {idx + 1}
-                <span className="font-normal text-muted-foreground">/{total}</span>
+                {item?.retry ? (
+                  <>
+                    Hỏi lại {retryPos}
+                    <span className="font-normal text-muted-foreground">/{retryTotal}</span>
+                  </>
+                ) : (
+                  <>
+                    Câu {idx + 1 - active.items.slice(0, idx).filter((it) => it.retry).length}
+                    <span className="font-normal text-muted-foreground">/{baseTotal}</span>
+                  </>
+                )}
               </span>
               {q && (
-                <span className="min-w-0 truncate text-muted-foreground">
+                <span className="order-last w-full min-w-0 truncate text-muted-foreground">
                   {q.groupName} · mã {q.displayQid}
                   {q.difficulty && (
                     <>
@@ -344,12 +395,12 @@ function QuizPageInner() {
               )}
               <Button
                 variant="ghost"
-                className={cn('ml-auto', q && marks.has(q.qid) && 'text-warning hover:text-warning')}
+                className={cn('-my-1 ml-auto', q && marks.has(q.qid) && 'text-warning hover:text-warning')}
                 onClick={mark}
                 title="Đánh dấu để ôn lại (phím M)"
               >
                 {q && marks.has(q.qid) ? <BookmarkCheck /> : <Bookmark />}
-                {q && marks.has(q.qid) ? 'Đã đánh dấu' : 'Đánh dấu'}
+                <span className="hidden @md:inline">{q && marks.has(q.qid) ? 'Đã đánh dấu' : 'Đánh dấu'}</span>
               </Button>
             </div>
 
@@ -385,8 +436,8 @@ function QuizPageInner() {
                     (q.answer < 0 ? (
                       <p className="border-l-4 border-warning py-1 pl-5">File không có đáp án hợp lệ cho câu này.</p>
                     ) : chosen === correctDisp && settings.explanation === 'wrong' && expFor !== idx ? (
-                      <div className="flex flex-wrap items-center gap-3 border-l-4 border-primary py-1 pl-5">
-                        <p className="animate-bounce-in text-lg font-bold text-primary">Đúng rồi!</p>
+                      <div className="flex flex-wrap items-center gap-3 border-l-4 border-success py-1 pl-5">
+                        <p className="animate-bounce-in text-lg font-bold text-success">Đúng rồi!</p>
                         {(q.explanation || q.tip) && (
                           <button type="button" onClick={() => setExpFor(idx)} className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
                             Xem giải thích
@@ -402,6 +453,9 @@ function QuizPageInner() {
                         source={q.source}
                       />
                     ))}
+                  {willRetry && (
+                    <p className="animate-fade-up text-sm text-muted-foreground">↻ Câu này sẽ được hỏi lại ở cuối lượt để bạn nhớ chắc hơn.</p>
+                  )}
                   {autoNextIn !== null && (
                     <div className="flex items-center gap-3 text-sm text-muted-foreground">
                       <div className="h-1 w-32 overflow-hidden rounded-full bg-muted">
@@ -423,21 +477,43 @@ function QuizPageInner() {
               )}
           </div>
 
-          <div className="flex items-center justify-between gap-3 border-t pt-5">
-            <Button variant="outline" size="lg" onClick={() => go(idx - 1)} disabled={idx === 0}>
-              <ArrowLeft /> Câu trước
+          {/* Chừa chỗ cho thanh dưới cố định trên màn hình nhỏ */}
+          <div className="h-16 lg:hidden" aria-hidden />
+          {/* Máy tính: nút chuyển câu nằm ngay dưới câu hỏi */}
+          <div className="hidden items-center justify-between gap-3 border-t pt-5 lg:flex">
+            <Button variant="outline" size="lg" className="max-lg:flex-1 max-[480px]:max-w-16" onClick={() => go(idx - 1)} disabled={idx === 0} aria-label="Câu trước">
+              <ArrowLeft /> <span className="max-[480px]:sr-only">Câu trước</span>
             </Button>
             {isLast ? (
-              <Button size="lg" onClick={() => (isPractice ? finish() : askSubmit())}>
+              <Button size="lg" className="max-lg:flex-[2]" onClick={() => (isPractice ? finish() : askSubmit())}>
                 {isPractice ? 'Xem kết quả' : 'Nộp bài'}
               </Button>
             ) : (
-              <Button size="lg" onClick={() => go(idx + 1)} variant={revealed || (!isPractice && chosen !== undefined) ? 'default' : 'outline'}>
+              <Button size="lg" className="max-lg:flex-[2]" onClick={() => go(idx + 1)} variant={revealed || (!isPractice && chosen !== undefined) ? 'default' : 'outline'}>
                 Câu tiếp <ArrowRight />
               </Button>
             )}
           </div>
-          <p className="hidden text-sm text-muted-foreground sm:block">
+          {/* Điện thoại/máy tính bảng: thanh cố định ở đáy màn hình, ngay dưới ngón cái.
+              Dùng portal ra <body> vì vùng nội dung có container query (container-type) sẽ "giữ" position: fixed bên trong nó. */}
+          {createPortal(
+            <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t bg-background/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-6px_20px_-12px_rgb(0_0_0/0.25)] backdrop-blur lg:hidden">
+            <Button variant="outline" size="lg" className="max-lg:flex-1 max-[480px]:max-w-16" onClick={() => go(idx - 1)} disabled={idx === 0} aria-label="Câu trước">
+              <ArrowLeft /> <span className="max-[480px]:sr-only">Câu trước</span>
+            </Button>
+            {isLast ? (
+              <Button size="lg" className="max-lg:flex-[2]" onClick={() => (isPractice ? finish() : askSubmit())}>
+                {isPractice ? 'Xem kết quả' : 'Nộp bài'}
+              </Button>
+            ) : (
+              <Button size="lg" className="max-lg:flex-[2]" onClick={() => go(idx + 1)} variant={revealed || (!isPractice && chosen !== undefined) ? 'default' : 'outline'}>
+                Câu tiếp <ArrowRight />
+              </Button>
+            )}
+            </div>,
+            document.body,
+          )}
+          <p className="hidden text-sm text-muted-foreground lg:block">
             Phím tắt: A–D hoặc 1–4 để chọn đáp án, ← → để chuyển câu, M để đánh dấu, H để xem gợi ý.
           </p>
         </div>
@@ -471,6 +547,21 @@ function QuizPageInner() {
           </Button>
         </SheetContent>
       </Sheet>
+
+      <AlertDialog open={restartOpen} onOpenChange={setRestartOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Làm lại từ đầu?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Các câu đã trả lời trong lượt này sẽ được xoá để làm lại từ câu 1. Thống kê đúng/sai đã ghi nhận của từng câu vẫn được giữ.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Huỷ</AlertDialogCancel>
+            <AlertDialogAction onClick={() => saveSession(restartSession(active))}>Làm lại</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>

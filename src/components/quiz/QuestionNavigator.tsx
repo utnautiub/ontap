@@ -24,9 +24,9 @@ export function QuestionNavigator({
             className={cn(
               'relative h-10 rounded-md border text-sm font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               s === 'blank' && 'bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground',
-              s === 'answered' && 'border-primary/40 bg-accent text-accent-foreground',
+              s === 'answered' && 'border-primary/50 bg-accent text-accent-foreground',
               s === 'answered' && 'animate-pop',
-              s === 'correct' && 'animate-pop border-primary bg-primary text-primary-foreground',
+              s === 'correct' && 'animate-pop border-success bg-success text-success-foreground',
               s === 'wrong' && 'animate-shake border-destructive bg-destructive text-destructive-foreground',
               i === current && 'ring-2 ring-ring ring-offset-2 ring-offset-background',
             )}
@@ -53,7 +53,7 @@ export function NavLegend({ mode }: { mode: 'practice' | 'exam' }) {
     <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-muted-foreground">
       {mode === 'practice' ? (
         <>
-          <Item cls="border-primary bg-primary" label="Đúng" />
+          <Item cls="border-success bg-success" label="Đúng" />
           <Item cls="border-destructive bg-destructive" label="Sai" />
         </>
       ) : (

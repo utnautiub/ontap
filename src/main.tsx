@@ -5,7 +5,10 @@ import '@fontsource/be-vietnam-pro/500.css'
 import '@fontsource/be-vietnam-pro/600.css'
 import '@fontsource/be-vietnam-pro/700.css'
 import App from './App'
+import { initPWA } from './lib/pwa'
 import './index.css'
+
+initPWA()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

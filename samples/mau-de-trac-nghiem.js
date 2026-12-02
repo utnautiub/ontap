@@ -8,6 +8,11 @@
  *  TUỲ CHỌN : SUBJECT, GROUPS, hint, tip, optionNotes, difficulty,
  *             tags, source, image
  *
+ *  THẺ GHI NHỚ: ngoài câu trắc nghiệm, có thể thêm thẻ mặt trước/mặt sau
+ *  (thuật ngữ – định nghĩa, từ vựng – nghĩa, câu hỏi tự luận ngắn...):
+ *    { "type": "card", "front": "...", "back": "..." }
+ *  Một môn có thể chỉ toàn thẻ, hoặc trộn thẻ với câu trắc nghiệm.
+ *
  * Mẹo: trường nào không dùng thì xoá đi, web vẫn đọc bình thường.
  * Văn bản dài có thể dùng **in đậm**, `code` và \n để xuống dòng.
  */
@@ -22,7 +27,8 @@ export const SUBJECT = {
 
 export const GROUPS = [
   { "id": 1, "name": "Cơ sở thoại và báo hiệu", "from": 1, "to": 3 },
-  { "id": 2, "name": "Chuyển mạch gói", "from": 4, "to": 5 }
+  { "id": 2, "name": "Chuyển mạch gói", "from": 4, "to": 5 },
+  { "id": 3, "name": "Thuật ngữ (thẻ ghi nhớ)", "from": 6, "to": 7 }
 ]
 
 export const QUESTIONS = [
@@ -114,5 +120,22 @@ export const QUESTIONS = [
     "opts": ["Đúng", "Sai", "Tuỳ trường hợp"],
     "answer": "a",
     "difficulty": 3
+  },
+  {
+    "type": "card",
+    "qid": "3.1",
+    "number": 6,
+    "group": 3,
+    "front": "PCM",
+    "back": "**Pulse Code Modulation** — điều chế xung mã: lấy mẫu, lượng tử hoá rồi mã hoá tín hiệu tương tự thành chuỗi bit.",
+    "tip": "P-C-M: lấy mẫu (Pulse) → gán mã (Code) → truyền đi (Modulation)."
+  },
+  {
+    "type": "card",
+    "qid": "3.2",
+    "number": 7,
+    "group": 3,
+    "front": "MPLS là viết tắt của gì?",
+    "back": "Multiprotocol Label Switching — chuyển mạch nhãn đa giao thức."
   }
 ]

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { FileDropzone } from '@/components/FileDropzone'
+import { ResumeList } from '@/components/ResumeList'
 import { SubjectCard } from '@/components/SubjectCard'
 import { Button } from '@/components/ui/button'
 import {
@@ -14,7 +15,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { useStore } from '@/hooks/useStore'
-import { addSubject, getSession, getSubject, listSubjects, replaceSubject, saveSession, StorageFullError } from '@/lib/storage'
+import { addSubject, listSubjects, replaceSubject, StorageFullError } from '@/lib/storage'
 import { parseFiles, parseText, type ParsedFile } from '@/lib/importFiles'
 import { TEMPLATE_FILENAME_JS, TEMPLATE_FILENAME_TS, TEMPLATE_JS, TEMPLATE_TS } from '@/lib/template'
 import { downloadText } from '@/lib/utils'
@@ -28,8 +29,6 @@ export default function HomePage() {
   const location = useLocation()
   const openSignal = (location.state as { pick?: number } | null)?.pick
   const subjects = listSubjects()
-  const session = getSession()
-  const sessionSubject = session ? getSubject(session.subjectId) : null
   const [conflicts, setConflicts] = useState<Conflict[]>([])
 
   const save = (f: ParsedFile, mode: 'new' | 'replace', existingId?: string) => {
@@ -96,37 +95,19 @@ export default function HomePage() {
     setConflicts((c) => c.slice(1))
   }
 
-  const answered = session ? Object.keys(session.answers).length : 0
 
   return (
     <div className="space-y-10">
       <section className="space-y-3 animate-fade-up">
         <h1 className="text-3xl font-bold sm:text-4xl">
-          Ôn luyện <span className="text-mint-flow">trắc nghiệm</span>
+          Thư viện <span className="text-mint-flow">môn học</span>
         </h1>
         <p className="max-w-2xl text-lg text-muted-foreground">
           Mỗi môn học là một file đề. Nạp file vào là có thể luyện tập, thi thử có tính giờ, ôn lại câu sai và tra cứu đáp án.
         </p>
       </section>
 
-      {session && sessionSubject && (
-        <div className="flex animate-slide-in-left flex-col gap-4 rounded-lg border-l-4 border-primary bg-accent/60 px-5 py-4 @xl:flex-row @xl:items-center">
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold">Bạn đang làm dở: {session.title}</p>
-            <p className="text-muted-foreground">
-              {sessionSubject.name} · đã trả lời {answered}/{session.items.length} câu
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="ghost" onClick={() => saveSession(null)}>
-              Bỏ bài này
-            </Button>
-            <Button asChild className="shine">
-              <Link to={`/s/${session.subjectId}/quiz`}>Làm tiếp</Link>
-            </Button>
-          </div>
-        </div>
-      )}
+      <ResumeList />
 
       <FileDropzone onFiles={onFiles} onPaste={onPaste} compact={subjects.length > 0} openSignal={openSignal} />
 

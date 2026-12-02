@@ -1,6 +1,6 @@
 import type { Progress, Question, Session, SessionItem, Subject } from './types'
 import { LETTERS } from './utils'
-import { newId } from './storage'
+import { dueAt, newId } from './storage'
 
 export function shuffle<T>(arr: T[], rng: () => number = Math.random): T[] {
   const a = arr.slice()
@@ -22,8 +22,13 @@ export function makeItems(questions: Question[], shuffleOptions: boolean): Sessi
   })
 }
 
+/** Câu trắc nghiệm (có phương án). Thẻ ghi nhớ (kind 'card') chỉ ôn ở chế độ thẻ */
+export function isMcq(q: Question) {
+  return q.kind !== 'card' && q.opts.length >= 2
+}
+
 export function filterByGroups(subject: Subject, groups: Set<string>) {
-  return subject.questions.filter((q) => groups.has(q.group))
+  return subject.questions.filter((q) => groups.has(q.group) && isMcq(q))
 }
 
 export type PracticeOpts = {
@@ -41,15 +46,15 @@ export function createPracticeSession(subject: Subject, progress: Progress, o: P
   if (o.difficulty) qs = qs.filter((q) => q.difficulty === o.difficulty)
   if (!qs.length) return null
   if (o.order === 'random') qs = shuffle(qs)
-  return baseSession(subject, 'practice', title, makeItems(qs, o.shuffleOptions), null, o.shuffleOptions)
+  return baseSession(subject, 'practice', title, makeItems(qs, o.shuffleOptions), null, o.shuffleOptions, sessionKey.mixPractice(subject.id))
 }
 
 export function createListSession(subject: Subject, qids: string[], title: string, shuffleOptions: boolean, randomOrder = true): Session | null {
   const map = questionMap(subject)
-  let qs = qids.map((id) => map.get(id)).filter((q): q is Question => !!q)
+  let qs = qids.map((id) => map.get(id)).filter((q): q is Question => !!q && isMcq(q))
   if (!qs.length) return null
   if (randomOrder) qs = shuffle(qs)
-  return baseSession(subject, 'practice', title, makeItems(qs, shuffleOptions), null, shuffleOptions)
+  return baseSession(subject, 'practice', title, makeItems(qs, shuffleOptions), null, shuffleOptions, sessionKey.list(subject.id, title))
 }
 
 export type ExamOpts = {
@@ -99,7 +104,7 @@ export function createExamSession(subject: Subject, o: ExamOpts): Session | null
     picked = shuffle(pool).slice(0, count)
   }
   const deadline = o.minutes > 0 ? Date.now() + o.minutes * 60_000 : null
-  return baseSession(subject, 'exam', `Thi thử ${picked.length} câu`, makeItems(picked, o.shuffleOptions), deadline, o.shuffleOptions)
+  return baseSession(subject, 'exam', `Thi thử ${picked.length} câu`, makeItems(picked, o.shuffleOptions), deadline, o.shuffleOptions, sessionKey.mixExam(subject.id))
 }
 
 function baseSession(
@@ -109,8 +114,18 @@ function baseSession(
   items: SessionItem[],
   deadline: number | null,
   shuffled: boolean,
+  key: string,
 ): Session {
-  return { id: newId(), subjectId: subject.id, mode, title, items, idx: 0, answers: {}, startedAt: Date.now(), deadline, shuffled }
+  return { id: newId(), key, subjectId: subject.id, mode, title, items, idx: 0, answers: {}, startedAt: Date.now(), deadline, shuffled }
+}
+
+/** Phạm vi (key) của từng loại bài: cùng key = cùng một chỗ lưu */
+export const sessionKey = {
+  groupPractice: (subjectId: string, groupId: string) => `${subjectId}:practice:g:${groupId}`,
+  groupExam: (subjectId: string, groupId: string) => `${subjectId}:exam:g:${groupId}`,
+  mixPractice: (subjectId: string) => `${subjectId}:practice:mix`,
+  mixExam: (subjectId: string) => `${subjectId}:exam:mix`,
+  list: (subjectId: string, title: string) => `${subjectId}:list:${title}`,
 }
 
 /** Làm lại cùng bộ câu (trộn lại thứ tự đáp án) */
@@ -125,8 +140,10 @@ export function restartSession(s: Session, onlyQids?: string[]): Session {
   return {
     ...s,
     id: newId(),
+    key: onlyQids ? `${s.key}:retry` : s.key,
     title: onlyQids ? `Làm lại ${items.length} câu sai` : s.title,
-    items: shuffle(items),
+    // Làm lại cả bài: giữ thứ tự câu như lúc đầu; làm lại câu sai: trộn
+    items: onlyQids ? shuffle(items) : items,
     idx: 0,
     answers: {},
     startedAt: Date.now(),
@@ -247,10 +264,10 @@ export function groupTitle(subject: Subject, groupId: string) {
 
 /** Luyện tập toàn bộ câu của một nhóm */
 export function createGroupPractice(subject: Subject, groupId: string, o: { order: 'seq' | 'random'; shuffleOptions: boolean }): Session | null {
-  let qs = subject.questions.filter((q) => q.group === groupId)
+  let qs = subject.questions.filter((q) => q.group === groupId && isMcq(q))
   if (!qs.length) return null
   if (o.order === 'random') qs = shuffle(qs)
-  const s = baseSession(subject, 'practice', `Luyện: ${groupTitle(subject, groupId)}`, makeItems(qs, o.shuffleOptions), null, o.shuffleOptions)
+  const s = baseSession(subject, 'practice', `Luyện: ${groupTitle(subject, groupId)}`, makeItems(qs, o.shuffleOptions), null, o.shuffleOptions, sessionKey.groupPractice(subject.id, groupId))
   return { ...s, groupId }
 }
 
@@ -262,7 +279,7 @@ export function createGroupExam(subject: Subject, groupId: string, o: { shuffleO
   const perQ = subject.meta.examMinutes && subject.meta.setSize ? subject.meta.examMinutes / subject.meta.setSize : 1.5
   const minutes = Math.max(1, Math.ceil(count * perQ))
   const picked = shuffle(pool).slice(0, count)
-  const s = baseSession(subject, 'exam', `Thi: ${groupTitle(subject, groupId)}`, makeItems(picked, o.shuffleOptions), Date.now() + minutes * 60_000, o.shuffleOptions)
+  const s = baseSession(subject, 'exam', `Thi: ${groupTitle(subject, groupId)}`, makeItems(picked, o.shuffleOptions), Date.now() + minutes * 60_000, o.shuffleOptions, sessionKey.groupExam(subject.id, groupId))
   return { ...s, groupId }
 }
 
@@ -270,4 +287,65 @@ export function createGroupExam(subject: Subject, groupId: string, o: { shuffleO
 export function nextGroup(subject: Subject, groupId: string) {
   const i = subject.groups.findIndex((g) => g.id === groupId)
   return i >= 0 && i < subject.groups.length - 1 ? subject.groups[i + 1] : null
+}
+
+// ---------- Ôn tập ngắt quãng ----------
+/** Các câu đến hạn ôn (đã từng làm, tới lúc cần nhắc lại), quá hạn lâu nhất trước */
+export function dueQuestions(subject: Subject, progress: Progress, now = Date.now()) {
+  return subject.questions
+    .filter((q) => q.answer >= 0 && progress.stats[q.qid] && dueAt(progress.stats[q.qid]) <= now)
+    .sort((a, b) => dueAt(progress.stats[a.qid]) - dueAt(progress.stats[b.qid]))
+}
+
+/** Số câu đã thuộc chắc (mức ≥ 3: đúng liên tiếp nhiều lần qua nhiều ngày) */
+export function masteredCount(subject: Subject, progress: Progress) {
+  return subject.questions.filter((q) => (progress.stats[q.qid]?.box ?? 0) >= 3).length
+}
+
+export const REVIEW_TITLE = 'Ôn hôm nay'
+
+/** Lượt "Ôn hôm nay": tối đa `limit` câu đến hạn */
+export function createReviewSession(subject: Subject, progress: Progress, shuffleOptions: boolean, limit = 50): Session | null {
+  const qids = dueQuestions(subject, progress)
+    .slice(0, limit)
+    .map((q) => q.qid)
+  return createListSession(subject, qids, REVIEW_TITLE, shuffleOptions, false)
+}
+
+// ---------- Thẻ ghi nhớ ----------
+export type CardScope = 'all' | 'due' | 'new' | 'wrong' | 'marked' | `g:${string}`
+
+export const CARD_SCOPE_LABEL: Record<string, string> = {
+  all: 'Tất cả',
+  due: 'Đến hạn ôn',
+  new: 'Chưa học',
+  wrong: 'Đang sai',
+  marked: 'Đã đánh dấu',
+}
+
+/** Danh sách câu/thẻ cho chế độ thẻ ghi nhớ theo phạm vi (gồm cả câu trắc nghiệm lẫn thẻ) */
+export function buildCardDeck(subject: Subject, progress: Progress, scope: CardScope, now = Date.now()): Question[] {
+  const ok = (q: Question) => q.kind === 'card' || q.answer >= 0
+  const st = progress.stats
+  let qs = subject.questions.filter(ok)
+  if (scope === 'due') qs = qs.filter((q) => st[q.qid] && dueAt(st[q.qid]) <= now).sort((a, b) => dueAt(st[a.qid]) - dueAt(st[b.qid]))
+  else if (scope === 'new') qs = qs.filter((q) => !st[q.qid])
+  else if (scope === 'wrong') qs = qs.filter((q) => st[q.qid]?.last === 'w')
+  else if (scope === 'marked') qs = qs.filter((q) => progress.marks.includes(q.qid))
+  else if (scope.startsWith('g:')) qs = qs.filter((q) => q.group === scope.slice(2))
+  return qs
+}
+
+/** Môn có thẻ ghi nhớ thuần (kind 'card')? */
+export function hasCards(subject: Subject) {
+  return subject.questions.some((q) => q.kind === 'card')
+}
+
+/** Tổng số mục đến hạn ôn (câu trắc nghiệm + thẻ) */
+export function dueCount(subject: Subject, progress: Progress) {
+  return buildCardDeck(subject, progress, 'due').length
+}
+/** Thẻ (kind 'card') đến hạn — được ôn ở chế độ thẻ */
+export function dueCardsOnly(subject: Subject, progress: Progress) {
+  return buildCardDeck(subject, progress, 'due').filter((q) => q.kind === 'card').length
 }
