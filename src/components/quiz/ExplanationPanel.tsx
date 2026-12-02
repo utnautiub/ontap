@@ -18,9 +18,9 @@ export function ExplanationPanel({
 }) {
   return (
     <div className="space-y-4">
-      <div className={cn('animate-fade-up border-l-4 py-1 pl-5', correct === false ? 'border-destructive' : 'border-primary')}>
+      <div className={cn('animate-fade-up border-l-4 py-1 pl-5', correct === false ? 'border-destructive' : correct ? 'border-success' : 'border-primary')}>
         {showVerdict && correct !== undefined && (
-          <p className={cn('mb-2 text-lg font-bold', correct ? 'text-primary' : 'text-destructive')}>
+          <p className={cn('mb-2 text-lg font-bold', correct ? 'text-success' : 'text-destructive')}>
             {correct ? 'Đúng rồi!' : `Chưa đúng. Đáp án đúng là ${LETTERS[correctIndex] ?? '?'}.`}
           </p>
         )}

@@ -27,7 +27,7 @@ export default function BrowsePage() {
   const dq = useDeferredValue(query)
 
   const index = useMemo(
-    () => (subject ? subject.questions.map((q) => normalizeText([q.displayQid, q.q, ...q.opts, q.explanation, q.tip ?? '', ...(q.tags ?? [])].join(' '))) : []),
+    () => (subject ? subject.questions.map((q) => normalizeText([q.displayQid, q.q, ...q.opts, q.back ?? '', q.explanation, q.tip ?? '', ...(q.tags ?? [])].join(' '))) : []),
     [subject],
   )
 

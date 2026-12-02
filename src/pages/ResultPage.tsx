@@ -7,6 +7,7 @@ import { QuestionReview } from '@/components/quiz/QuestionReview'
 import { BackLink, SubjectNotFound } from '@/pages/SubjectPage'
 import { useStore } from '@/hooks/useStore'
 import { useCountUp } from '@/hooks/useCountUp'
+import { useSessionStarter } from '@/hooks/useSessionStarter'
 import { confetti } from '@/lib/confetti'
 import { getResult, getSettings, getSubject, saveSession } from '@/lib/storage'
 import { createGroupExam, createGroupPractice, grade, isCorrectChoice, nextGroup, questionMap, restartSession } from '@/lib/quiz'
@@ -65,12 +66,12 @@ function ScoreHeader({
           {shownCorrect}
           <span className="text-muted-foreground">/{base}</span>
         </h1>
-        <p className={cn('text-2xl font-semibold tabular-nums', pct >= pass ? 'text-primary' : 'text-destructive')}>{shownPct}% đúng</p>
+        <p className={cn('text-2xl font-semibold tabular-nums', pct >= pass ? 'text-success' : 'text-destructive')}>{shownPct}% đúng</p>
         {showVerdict && (
           <span
             className={cn(
               'animate-bounce-in rounded-full px-4 py-1 text-lg font-bold [animation-delay:900ms]',
-              passed ? 'bg-primary text-primary-foreground' : 'bg-destructive/10 text-destructive',
+              passed ? 'bg-success text-success-foreground' : 'bg-destructive/10 text-destructive',
             )}
           >
             {passed ? 'Đạt' : 'Chưa đạt'}
@@ -79,13 +80,13 @@ function ScoreHeader({
       </div>
       <div className="h-3 overflow-hidden rounded-full bg-muted">
         <div
-          className={cn('grow-x h-full rounded-full [animation-delay:150ms]', pct >= pass ? 'bg-primary' : 'bg-destructive')}
+          className={cn('grow-x h-full rounded-full [animation-delay:150ms]', pct >= pass ? 'bg-success' : 'bg-destructive')}
           style={{ width: `${pct}%` }}
         />
       </div>
       {showVerdict && <p className="text-sm text-muted-foreground">Mức đạt: từ {pass}% trở lên.</p>}
       <p className="text-lg">
-        <span className="text-primary">{correct} đúng</span> · <span className="text-destructive">{wrong} sai</span> · {blank} bỏ trống · làm trong{' '}
+        <span className="text-success">{correct} đúng</span> · <span className="text-destructive">{wrong} sai</span> · {blank} bỏ trống · làm trong{' '}
         {formatDuration(duration)}
       </p>
     </section>
@@ -100,6 +101,7 @@ export default function ResultPage() {
   const result = getResult()
   const [filter, setFilter] = useState<Filter>('wrong')
   const map = useMemo(() => (subject ? questionMap(subject) : new Map<string, Question>()), [subject])
+  const { start } = useSessionStarter()
 
   if (!subject) return <SubjectNotFound />
   if (!result || result.subjectId !== id) {
@@ -144,10 +146,7 @@ export default function ResultPage() {
       result.mode === 'exam'
         ? createGroupExam(subject, next.id, { shuffleOptions: st.shuffleOptions })
         : createGroupPractice(subject, next.id, { order: st.practiceOrder, shuffleOptions: st.shuffleOptions })
-    if (s) {
-      saveSession(s)
-      navigate(`/s/${id}/quiz`)
-    }
+    start(s)
   }
 
   return (
@@ -166,7 +165,7 @@ export default function ResultPage() {
         isExam={!isPractice}
       />
       <div className="-mt-4 animate-fade-up space-y-5 [animation-delay:300ms]">
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-3 [&>*]:w-full @xl:[&>*]:w-auto">
           {next && (
             <Button size="lg" className="shine" onClick={startNext}>
               Học phần tiếp theo: {next.name}
@@ -198,7 +197,7 @@ export default function ResultPage() {
                     </span>
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-muted">
-                    <div className={cn('grow-x h-full rounded-full', p < 50 ? 'bg-destructive' : 'bg-primary')} style={{ width: `${p}%` }} />
+                    <div className={cn('grow-x h-full rounded-full', p < 50 ? 'bg-destructive' : 'bg-success')} style={{ width: `${p}%` }} />
                   </div>
                 </div>
               )
@@ -210,12 +209,12 @@ export default function ResultPage() {
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-2xl font-bold">Xem lại bài làm</h2>
-          <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)}>
-            <TabsList>
-              <TabsTrigger value="wrong">Sai ({g.wrong})</TabsTrigger>
-              <TabsTrigger value="blank">Bỏ trống ({g.blank})</TabsTrigger>
-              <TabsTrigger value="correct">Đúng ({g.correct})</TabsTrigger>
-              <TabsTrigger value="all">Tất cả</TabsTrigger>
+          <Tabs className="w-full @xl:w-auto" value={filter} onValueChange={(v) => setFilter(v as Filter)}>
+            <TabsList className="grid h-auto w-full grid-cols-4 @xl:inline-flex @xl:w-auto">
+              <TabsTrigger className="px-1.5 text-[13px] @xl:px-3 @xl:text-sm" value="wrong">Sai ({g.wrong})</TabsTrigger>
+              <TabsTrigger className="px-1.5 text-[13px] @xl:px-3 @xl:text-sm" value="blank">Bỏ trống ({g.blank})</TabsTrigger>
+              <TabsTrigger className="px-1.5 text-[13px] @xl:px-3 @xl:text-sm" value="correct">Đúng ({g.correct})</TabsTrigger>
+              <TabsTrigger className="px-1.5 text-[13px] @xl:px-3 @xl:text-sm" value="all">Tất cả</TabsTrigger>
             </TabsList>
           </Tabs>
         </div>
@@ -229,7 +228,7 @@ export default function ResultPage() {
                       <span
                         className={cn(
                           'grid h-6 w-7 shrink-0 place-items-center rounded text-xs font-semibold tabular-nums',
-                          status === 'correct' && 'bg-primary text-primary-foreground',
+                          status === 'correct' && 'bg-success text-success-foreground',
                           status === 'wrong' && 'bg-destructive text-destructive-foreground',
                           status === 'blank' && 'bg-muted text-muted-foreground',
                         )}

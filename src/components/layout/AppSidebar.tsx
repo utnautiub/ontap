@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ChevronRight, GraduationCap, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from 'lucide-react'
+import { Bookmark, CalendarCheck, ChevronRight, Layers, GraduationCap, PanelLeftClose, PanelLeftOpen, Plus, Search, X, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useStore } from '@/hooks/useStore'
-import { useSessionStarter } from '@/hooks/useSessionStarter'
-import { getProgress, getSettings, getSubject, listSubjects, saveSettings } from '@/lib/storage'
-import { createGroupExam, createGroupPractice } from '@/lib/quiz'
+import { inProgress, useSessionStarter } from '@/hooks/useSessionStarter'
+import { getProgress, getSessionByKey, getSettings, getSubject, listSubjects, saveSettings } from '@/lib/storage'
+import { createGroupExam, createGroupPractice, createListSession, createReviewSession, dueCardsOnly, dueQuestions, sessionKey } from '@/lib/quiz'
 import type { SubjectSummary } from '@/lib/types'
 import { cn, normalizeText } from '@/lib/utils'
 
@@ -25,22 +25,67 @@ function percentDone(s: SubjectSummary) {
 }
 
 /** Danh sách các phần (nhóm) của một môn: bấm để luyện ngay, nút "Thi" để thi riêng phần đó */
-function GroupList({ subjectId, onStart }: { subjectId: string; onStart: (kind: 'practice' | 'exam', groupId: string) => void }) {
+function GroupList({
+  subjectId,
+  onStart,
+  onReview,
+}: {
+  subjectId: string
+  onStart: (kind: 'practice' | 'exam', groupId: string) => void
+  onReview: (kind: 'due' | 'wrong' | 'marked', qids: string[]) => void
+}) {
+  const navigate = useNavigate()
   const subject = getSubject(subjectId)
   if (!subject) return null
-  const stats = getProgress(subjectId).stats
+  const progress = getProgress(subjectId)
+  const stats = progress.stats
+  const wrong = subject.questions.filter((q) => stats[q.qid]?.last === 'w').map((q) => q.qid)
+  const marked = subject.questions.filter((q) => progress.marks.includes(q.qid)).map((q) => q.qid)
+  const due = dueQuestions(subject, progress).map((q) => q.qid)
+  const dueCards = dueCardsOnly(subject, progress)
+  const quick = (label: string, n: number, icon: React.ReactNode, tone: string, onClick: () => void) => (
+    <li>
+      <button
+        type="button"
+        disabled={!n}
+        onClick={onClick}
+        className="flex w-full items-center gap-2 rounded-md py-1.5 pl-1.5 pr-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-45"
+      >
+        <span className={cn('grid h-6 w-6 shrink-0 place-items-center rounded-full', tone)}>{icon}</span>
+        <span className="min-w-0 flex-1 font-medium">{label}</span>
+        <span className={cn('shrink-0 rounded-full px-2 text-xs font-bold tabular-nums', n ? tone : 'text-muted-foreground')}>{n}</span>
+      </button>
+    </li>
+  )
   return (
     <ul className="mb-1 ml-3 animate-fade-down space-y-px border-l pl-2">
+      {quick('Ôn hôm nay', due.length + dueCards, <CalendarCheck className="h-3.5 w-3.5" />, 'bg-primary/15 text-primary', () => (due.length ? onReview('due', due) : navigate(`/s/${subjectId}/cards?scope=due`)))}
+      {quick('Ôn câu sai', wrong.length, <XCircle className="h-3.5 w-3.5" />, 'bg-destructive/10 text-destructive', () => onReview('wrong', wrong))}
+      {quick('Câu đã đánh dấu', marked.length, <Bookmark className="h-3.5 w-3.5" />, 'bg-warning/15 text-warning', () => onReview('marked', marked))}
+      <li>
+        <Link
+          to={`/s/${subjectId}/cards?scope=${due.length ? 'due' : 'all'}`}
+          className="flex w-full items-center gap-2 rounded-md py-1.5 pl-1.5 pr-2 text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+        >
+          <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground">
+            <Layers className="h-3.5 w-3.5" />
+          </span>
+          <span className="min-w-0 flex-1 font-medium">Thẻ ghi nhớ</span>
+        </Link>
+      </li>
+      <li aria-hidden className="mx-1.5 my-1 border-t" />
       {subject.groups.map((g, i) => {
         const qs = subject.questions.filter((q) => q.group === g.id)
         const done = qs.filter((q) => stats[q.qid]).length
         const right = qs.filter((q) => stats[q.qid]?.last === 'c').length
+        const doing = getSessionByKey(sessionKey.groupPractice(subjectId, g.id))
+        const resume = doing && inProgress(doing) ? Math.min(doing.idx, doing.items.length - 1) + 1 : null
         return (
           <li key={g.id} className="group/g relative">
             <button
               type="button"
               onClick={() => onStart('practice', g.id)}
-              title={`Luyện tập: ${g.name} (${g.count} câu)`}
+              title={resume ? `Làm tiếp: ${g.name} (câu ${resume})` : `Luyện tập: ${g.name} (${g.count} câu)`}
               className="flex w-full items-start gap-2 rounded-md py-1.5 pl-1.5 pr-2 text-left text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
             >
               <span className="relative mt-0.5 grid h-6 w-6 shrink-0 place-items-center">
@@ -65,6 +110,9 @@ function GroupList({ subjectId, onStart }: { subjectId: string; onStart: (kind: 
                 <span className="mt-0.5 block text-xs tabular-nums opacity-70">
                   đã làm {done}/{g.count}
                 </span>
+                {resume && (
+                  <span className="mt-0.5 block text-xs font-semibold text-primary">▶ đang dở ở câu {resume} — bấm để làm tiếp</span>
+                )}
               </span>
             </button>
             <button
@@ -89,7 +137,8 @@ export function SidebarContent({ collapsed = false, onNavigate }: { collapsed?: 
   const activeId = /^\/s\/([^/]+)/.exec(pathname)?.[1] ?? null
   const subjects = listSubjects()
   const [query, setQuery] = useState('')
-  const [open, setOpen] = useState<Set<string>>(() => new Set(activeId ? [activeId] : []))
+  // Ít môn (≤ 2) thì mở sẵn hết để thấy ngay các phần và lối tắt ôn tập; nhiều môn thì chỉ mở môn đang xem
+  const [open, setOpen] = useState<Set<string>>(() => new Set(subjects.length <= 2 ? subjects.map((s) => s.id) : activeId ? [activeId] : []))
   const { start, dialog } = useSessionStarter()
 
   // Tự mở môn đang xem
@@ -121,6 +170,20 @@ export function SidebarContent({ collapsed = false, onNavigate }: { collapsed?: 
         : createGroupExam(subject, groupId, { shuffleOptions: st.shuffleOptions })
     onNavigate?.()
     start(s)
+  }
+
+  const review = (subjectId: string) => (kind: 'due' | 'wrong' | 'marked', qids: string[]) => {
+    const subject = getSubject(subjectId)
+    if (!subject) return
+    const st = getSettings()
+    onNavigate?.()
+    start(
+      kind === 'due'
+        ? createReviewSession(subject, getProgress(subjectId), st.shuffleOptions)
+        : kind === 'wrong'
+        ? createListSession(subject, qids, 'Ôn câu sai', st.shuffleOptions)
+        : createListSession(subject, qids, 'Câu đã đánh dấu', st.shuffleOptions, false),
+    )
   }
 
   if (collapsed) {
@@ -215,7 +278,7 @@ export function SidebarContent({ collapsed = false, onNavigate }: { collapsed?: 
                     </span>
                   </Link>
                 </div>
-                {isOpen && <GroupList subjectId={s.id} onStart={startGroup(s.id)} />}
+                {isOpen && <GroupList subjectId={s.id} onStart={startGroup(s.id)} onReview={review(s.id)} />}
               </li>
             )
           })}
@@ -267,7 +330,7 @@ export function AppSidebar() {
   return (
     <aside
       className={cn(
-        'sticky top-14 hidden h-[calc(100vh-3.5rem)] shrink-0 flex-col border-r bg-muted/20 lg:flex',
+        'sticky top-14 hidden h-[calc(100vh-3.5rem)] shrink-0 flex-col border-r bg-card/60 backdrop-blur lg:flex',
         !resizing && 'transition-[width] duration-300 ease-out',
       )}
       style={{ width: collapsed ? COLLAPSED : width }}

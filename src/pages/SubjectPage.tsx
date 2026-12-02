@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -8,12 +8,25 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { GroupFilter } from '@/components/GroupFilter'
+import { ResumeList } from '@/components/ResumeList'
 import { ElasticSlider } from '@/components/ElasticSlider'
 import { useStore } from '@/hooks/useStore'
 import { useCountUp } from '@/hooks/useCountUp'
 import { useSessionStarter } from '@/hooks/useSessionStarter'
-import { getProgress, getSettings, getSubject, saveSettings } from '@/lib/storage'
-import { createExamSession, createGroupExam, createGroupPractice, createListSession, createPracticeSession, filterByGroups, subjectStats } from '@/lib/quiz'
+import { getProgress, getSettings, getSubject, listSessions, saveSettings } from '@/lib/storage'
+import {
+  isMcq,
+  createExamSession,
+  createGroupExam,
+  createGroupPractice,
+  createListSession,
+  createPracticeSession,
+  createReviewSession,
+  dueQuestions,
+  filterByGroups,
+  masteredCount,
+  subjectStats,
+} from '@/lib/quiz'
 import type { Session } from '@/lib/types'
 import { cn, formatDate, formatDuration } from '@/lib/utils'
 
@@ -64,6 +77,7 @@ function Stat({ label, value, suffix = '', tone }: { label: string; value: numbe
 function SubjectPageInner() {
   useStore()
   const { id = '' } = useParams()
+  const navigate = useNavigate()
   const subject = getSubject(id)
   const settings = getSettings()
 
@@ -84,7 +98,11 @@ function SubjectPageInner() {
   const poolSize = filterByGroups(subject, groups).length
 
   const begin = (s: Session | null, emptyMsg: string) => start(s, emptyMsg)
-  const practiceGroup = (gid: string) => begin(createGroupPractice(subject, gid, { order, shuffleOptions }), 'Phần này chưa có câu hỏi.')
+  const openCards = (scope: string) => navigate(`/s/${id}/cards?scope=${encodeURIComponent(scope)}`)
+  // Phần chỉ có thẻ ghi nhớ (không có câu trắc nghiệm) → mở chế độ thẻ thay vì luyện trắc nghiệm
+  const groupHasMcq = (gid: string) => subject.questions.some((q) => q.group === gid && isMcq(q))
+  const practiceGroup = (gid: string) =>
+    !groupHasMcq(gid) ? openCards(`g:${gid}`) : begin(createGroupPractice(subject, gid, { order, shuffleOptions }), 'Phần này chưa có câu hỏi.')
   const examGroup = (gid: string) => begin(createGroupExam(subject, gid, { shuffleOptions }), 'Phần này chưa có câu hỏi.')
 
   const startPractice = () =>
@@ -104,6 +122,29 @@ function SubjectPageInner() {
   }
 
   const hasDifficulty = subject.questions.some((q) => q.difficulty)
+  // Phần đang làm dở → nút "Làm tiếp câu N"
+  const resumeAt: Record<string, number> = {}
+  for (const s of listSessions()) {
+    const m = /:practice:g:(.+)$/.exec(s.key)
+    if (s.subjectId === id && m) resumeAt[m[1]] = Math.min(s.idx, s.items.length - 1) + 1
+  }
+  // Bắt đầu nhanh: ôn câu đến hạn · học phần tiếp theo · thi thử nhanh
+  const due = dueQuestions(subject, progress).length
+  const mastered = masteredCount(subject, progress)
+  const nextGroupStat =
+    st.groupStats.find((g) => resumeAt[g.id]) ?? st.groupStats.find((g) => g.done < g.count) ?? st.groupStats.find((g) => g.right < g.count) ?? null
+  const nextIdx = nextGroupStat ? st.groupStats.indexOf(nextGroupStat) + 1 : 0
+  const quickExam = () =>
+    begin(
+      createExamSession(subject, {
+        groups: new Set(subject.groups.map((g) => g.id)),
+        count: defaultCount,
+        minutes: subject.meta.examMinutes ?? Math.ceil(defaultCount * 1.5),
+        balanced: true,
+        shuffleOptions,
+      }),
+      'Chưa có câu hỏi.',
+    )
   const wrongQids = subject.questions.filter((q) => progress.stats[q.qid]?.last === 'w').map((q) => q.qid)
   const markQids = subject.questions.filter((q) => progress.marks.includes(q.qid)).map((q) => q.qid)
 
@@ -121,27 +162,59 @@ function SubjectPageInner() {
               {subject.meta.version && <> · phiên bản {subject.meta.version}</>}
             </p>
           </div>
-          <Button variant="outline" size="lg" asChild>
+          <Button variant="outline" asChild>
             <Link to={`/s/${id}/browse`}>Tra cứu câu hỏi</Link>
           </Button>
         </div>
+
+        {/* Bắt đầu nhanh: 1 chạm là vào học, không phải tìm */}
+        <Card className="stagger grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3 p-4 @xl:p-5">
+          {due > 0 && (
+            <Button size="lg" className="shine h-auto flex-col items-start gap-0.5 py-3 text-left" onClick={() => begin(createReviewSession(subject, progress, shuffleOptions), 'Không có câu đến hạn.')}>
+              <span className="text-sm font-normal opacity-90">Ôn hôm nay</span>
+              <span>{due} câu đến hạn ôn lại</span>
+            </Button>
+          )}
+          {nextGroupStat && (
+            <Button
+              size="lg"
+              variant={due > 0 ? 'outline' : 'default'}
+              className={cn('h-auto flex-col items-start gap-0.5 py-3 text-left', due === 0 && 'shine')}
+              onClick={() => practiceGroup(nextGroupStat.id)}
+            >
+              <span className="text-sm font-normal opacity-80">
+                {resumeAt[nextGroupStat.id] ? `Làm tiếp câu ${resumeAt[nextGroupStat.id]}` : nextGroupStat.done ? 'Học tiếp' : 'Bắt đầu học'} · Phần {nextIdx}
+              </span>
+              <span className="line-clamp-2">{nextGroupStat.name}</span>
+            </Button>
+          )}
+          <Button size="lg" variant="outline" className="h-auto flex-col items-start gap-0.5 py-3 text-left" onClick={() => openCards(due > 0 ? 'due' : 'all')}>
+            <span className="text-sm font-normal opacity-80">Thẻ ghi nhớ</span>
+            <span>{due > 0 ? `${due} thẻ đến hạn` : `${subject.questions.length} thẻ · lật để tự kiểm tra`}</span>
+          </Button>
+          <Button size="lg" variant="outline" className="h-auto flex-col items-start gap-0.5 py-3 text-left" onClick={quickExam}>
+            <span className="text-sm font-normal opacity-80">Thi thử nhanh</span>
+            <span>
+              {Math.min(defaultCount, subject.questions.length)} câu · {subject.meta.examMinutes ?? Math.ceil(defaultCount * 1.5)} phút
+            </span>
+          </Button>
+        </Card>
         <Card className="stagger grid grid-cols-2 gap-px overflow-hidden bg-border @2xl:grid-cols-4 [&>*]:bg-card">
           <Stat label="câu đã làm" value={st.done} suffix={`/${st.total}`} />
-          <Stat label="trả lời đúng" value={st.accuracy} suffix="%" />
+          <Stat label="câu đã thuộc chắc" value={mastered} />
           <Stat label="câu đang sai" value={st.wrongNow} tone={st.wrongNow ? 'red' : undefined} />
-          <Stat label="câu đánh dấu" value={st.marks} />
+          <Stat label="trả lời đúng" value={st.accuracy} suffix="%" />
         </Card>
       </div>
+
+      <ResumeList subjectId={id} max={4} />
 
       <section className="space-y-4">
         <div>
           <h2 className="text-2xl font-bold">1. Học theo từng phần</h2>
-          <p className="mt-1 text-muted-foreground">
-            Bấm <b className="text-foreground">Học phần này</b> để luyện ngay một phần, hoặc <b className="text-foreground">Thi</b> để kiểm tra riêng phần đó. Muốn ôn
-            nhiều phần cùng lúc thì tích chọn rồi dùng mục 2. Thanh tiến độ: đậm là số câu đúng, nhạt là số câu đã làm.
-          </p>
+          <p className="mt-1 text-muted-foreground">Mỗi phần có thể học hoặc thi riêng. Tích chọn nhiều phần để ôn chung ở mục 2.</p>
         </div>
-        <GroupFilter groups={st.groupStats} selected={groups} onChange={setGroups} onPractice={practiceGroup} onExam={examGroup} />
+        <GroupFilter groups={st.groupStats} selected={groups} onChange={setGroups} onPractice={practiceGroup} onExam={examGroup} onCards={(gid) => openCards(`g:${gid}`)} resumeAt={resumeAt} />
       </section>
 
       <section className="space-y-4">
@@ -154,7 +227,7 @@ function SubjectPageInner() {
             <h3 className="text-xl font-semibold">Luyện tập</h3>
             <p className="mt-1 text-muted-foreground">Chọn đáp án là biết ngay đúng hay sai, có giải thích.</p>
             <div className="mt-5 flex-1 space-y-4">
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                 <Label className="text-base font-normal">Thứ tự câu hỏi</Label>
                 <Select value={order} onValueChange={(v) => setOrder(v as 'seq' | 'random')}>
                   <SelectTrigger className="w-40">
@@ -167,7 +240,7 @@ function SubjectPageInner() {
                 </Select>
               </div>
               {hasDifficulty && (
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                   <Label className="text-base font-normal">Độ khó</Label>
                   <Select value={difficulty} onValueChange={(v) => setDifficulty(v as typeof difficulty)}>
                     <SelectTrigger className="w-40">

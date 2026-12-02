@@ -2,71 +2,150 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * HỆ MÀU
+ * - Nền trung tính (xám ngả xanh rất nhẹ), thẻ nổi trên nền.
+ * - Màu thương hiệu (--primary) TÁCH khỏi màu ngữ nghĩa: --success = đúng, --destructive = sai,
+ *   --warning = gợi ý/đánh dấu. Nhờ vậy đáp án "đang chọn" không bị nhầm với "đúng".
+ * - Chế độ tối có bậc màu riêng (không đảo tự động), bề mặt sáng dần theo độ nổi.
+ * - Màu chủ đạo đổi được trong Cài đặt: <html data-accent="blue|indigo|mint|rose|amber">. Mặc định: Xanh dương.
+ */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
+    --background: 220 20% 97%;
+    --foreground: 222 47% 11%;
     --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
+    --card-foreground: 222 47% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 3.9%;
-    /* Xanh mint chủ đạo */
-    --primary: 163 72% 37%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 158 45% 95%;
-    --secondary-foreground: 162 60% 18%;
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
-    --accent: 158 64% 93%;
-    --accent-foreground: 166 72% 22%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 98%;
-    --success: 163 72% 37%;
+    --popover-foreground: 222 47% 11%;
+    --secondary: 220 16% 94%;
+    --secondary-foreground: 222 47% 15%;
+    --muted: 220 16% 93%;
+    --muted-foreground: 220 9% 42%;
+    --border: 220 14% 89%;
+    --input: 220 14% 85%;
+    --success: 152 69% 31%;
     --success-foreground: 0 0% 100%;
-    --warning: 32 90% 42%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --warning: 30 95% 40%;
     --warning-foreground: 26 83% 14%;
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --ring: 163 72% 40%;
-    --radius: 0.5rem;
-    /* Lịch hoạt động: 1 tông mint, nhạt → đậm (0 = không học) */
-    --heat-0: 240 5% 93%;
-    --heat-1: 152 60% 86%;
-    --heat-2: 156 58% 70%;
-    --heat-3: 161 64% 50%;
-    --heat-4: 166 72% 33%;
+    --radius: 0.75rem;
+    --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 4px 16px -6px rgb(15 23 42 / 0.08);
+
+    /* Màu chủ đạo mặc định: Xanh dương */
+    --primary: 217 91% 50%;
+    --primary-foreground: 0 0% 100%;
+    --ring: 217 91% 50%;
+    --accent: 214 100% 96%;
+    --accent-foreground: 217 80% 35%;
+    --brand-2: 199 89% 45%;
   }
 
   .dark {
-    --background: 190 12% 8%;
-    --foreground: 150 10% 96%;
-    --card: 200 14% 9%;
-    --card-foreground: 150 10% 96%;
-    --popover: 200 14% 9%;
-    --popover-foreground: 150 10% 96%;
-    --primary: 160 62% 58%;
-    --primary-foreground: 165 80% 10%;
-    --secondary: 170 20% 15%;
-    --secondary-foreground: 150 10% 96%;
-    --muted: 200 10% 15%;
-    --muted-foreground: 200 6% 64%;
-    --accent: 162 40% 16%;
-    --accent-foreground: 156 70% 85%;
-    --destructive: 0 70% 55%;
-    --destructive-foreground: 0 0% 98%;
-    --success: 160 62% 58%;
-    --success-foreground: 165 80% 10%;
-    --warning: 38 92% 55%;
-    --warning-foreground: 26 83% 10%;
-    --border: 200 10% 18%;
-    --input: 200 10% 20%;
-    --ring: 160 62% 58%;
-    /* Chế độ tối: bậc riêng, tối → sáng dần (không đảo màu tự động) */
-    --heat-0: 200 10% 15%;
-    --heat-1: 165 35% 22%;
-    --heat-2: 163 45% 32%;
-    --heat-3: 161 55% 44%;
-    --heat-4: 160 62% 58%;
+    --background: 224 15% 7%;
+    --foreground: 220 16% 94%;
+    --card: 224 14% 10.5%;
+    --card-foreground: 220 16% 94%;
+    --popover: 224 14% 12%;
+    --popover-foreground: 220 16% 94%;
+    --secondary: 224 12% 16%;
+    --secondary-foreground: 220 16% 94%;
+    --muted: 224 12% 15%;
+    --muted-foreground: 220 10% 64%;
+    --border: 224 11% 18%;
+    --input: 224 10% 24%;
+    --success: 152 60% 52%;
+    --success-foreground: 152 70% 8%;
+    --destructive: 0 85% 67%;
+    --destructive-foreground: 0 60% 10%;
+    --warning: 38 92% 60%;
+    --warning-foreground: 30 80% 10%;
+    --shadow-card: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 6px 20px -10px rgb(0 0 0 / 0.6);
+
+    --primary: 213 94% 68%;
+    --primary-foreground: 220 55% 10%;
+    --ring: 213 94% 68%;
+    --accent: 216 35% 19%;
+    --accent-foreground: 213 94% 86%;
+    --brand-2: 199 89% 64%;
+  }
+
+  /* Các màu chủ đạo khác */
+  [data-accent='indigo'] {
+    --primary: 243 75% 59%;
+    --ring: 243 75% 59%;
+    --accent: 243 100% 97%;
+    --accent-foreground: 243 55% 42%;
+    --brand-2: 271 81% 56%;
+  }
+  .dark[data-accent='indigo'] {
+    --primary: 234 89% 74%;
+    --primary-foreground: 232 45% 12%;
+    --ring: 234 89% 74%;
+    --accent: 236 32% 19%;
+    --accent-foreground: 234 89% 86%;
+    --brand-2: 271 91% 75%;
+  }
+  [data-accent='mint'] {
+    --primary: 164 86% 26%;
+    --ring: 164 86% 30%;
+    --accent: 152 70% 94%;
+    --accent-foreground: 166 72% 22%;
+    --brand-2: 187 85% 40%;
+  }
+  .dark[data-accent='mint'] {
+    --primary: 158 64% 55%;
+    --primary-foreground: 165 80% 8%;
+    --ring: 158 64% 55%;
+    --accent: 162 28% 17%;
+    --accent-foreground: 156 70% 82%;
+    --brand-2: 187 80% 60%;
+  }
+  [data-accent='blue'] {
+    --primary: 217 91% 50%;
+    --ring: 217 91% 50%;
+    --accent: 214 100% 96%;
+    --accent-foreground: 217 80% 35%;
+    --brand-2: 199 89% 45%;
+  }
+  .dark[data-accent='blue'] {
+    --primary: 213 94% 68%;
+    --primary-foreground: 220 55% 10%;
+    --ring: 213 94% 68%;
+    --accent: 216 35% 19%;
+    --accent-foreground: 213 94% 86%;
+    --brand-2: 199 89% 64%;
+  }
+  [data-accent='rose'] {
+    --primary: 346 77% 49%;
+    --ring: 346 77% 49%;
+    --accent: 346 100% 97%;
+    --accent-foreground: 345 70% 38%;
+    --brand-2: 330 81% 58%;
+  }
+  .dark[data-accent='rose'] {
+    --primary: 349 89% 72%;
+    --primary-foreground: 345 45% 10%;
+    --ring: 349 89% 72%;
+    --accent: 346 28% 19%;
+    --accent-foreground: 350 90% 87%;
+    --brand-2: 330 85% 72%;
+  }
+  [data-accent='amber'] {
+    --primary: 21 90% 38%;
+    --ring: 21 90% 40%;
+    --accent: 33 100% 95%;
+    --accent-foreground: 24 80% 30%;
+    --brand-2: 43 96% 46%;
+  }
+  .dark[data-accent='amber'] {
+    --primary: 27 96% 61%;
+    --primary-foreground: 20 60% 8%;
+    --ring: 27 96% 61%;
+    --accent: 27 32% 18%;
+    --accent-foreground: 32 95% 80%;
+    --brand-2: 45 93% 58%;
   }
 }
 
@@ -87,12 +166,17 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
+    background-image: radial-gradient(60rem 30rem at 100% -10%, hsl(var(--primary) / 0.07), transparent 60%);
+    background-attachment: fixed;
     line-height: 1.6;
   }
   h1,
   h2,
   h3 {
     @apply tracking-tight;
+  }
+  /* Chỉ cân dòng cho tiêu đề trang; câu hỏi (h2) để xuống dòng tự nhiên, tránh bị bẻ dòng lạ */
+  h1 {
     text-wrap: balance;
   }
   button {
@@ -123,6 +207,21 @@
   .stagger > *:nth-child(9) { animation-delay: 400ms; }
   .stagger > *:nth-child(n + 10) { animation-delay: 450ms; }
 
+  /* Thẻ ghi nhớ lật 3D */
+  .perspective {
+    perspective: 1600px;
+  }
+  .preserve-3d {
+    transform-style: preserve-3d;
+  }
+  .backface-hidden {
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+  .rotate-y-180 {
+    transform: rotateY(180deg);
+  }
+
   /* Thanh tiến độ chạy từ 0 khi mới hiện */
   .grow-x {
     transform-origin: left;
@@ -135,7 +234,7 @@
 
   /* Chữ gradient mint chảy chậm (ý tưởng từ chanhdai.com/components/fluid-gradient-text) */
   .text-mint-flow {
-    background: linear-gradient(100deg, hsl(var(--primary)) 0%, #2dd4bf 25%, #6ee7b7 45%, hsl(var(--primary)) 65%, #14b8a6 85%, hsl(var(--primary)) 100%);
+    background: linear-gradient(100deg, hsl(var(--primary)) 0%, hsl(var(--brand-2)) 35%, hsl(var(--primary)) 65%, hsl(var(--brand-2)) 100%);
     background-size: 250% 100%;
     -webkit-background-clip: text;
     background-clip: text;
@@ -207,10 +306,7 @@
 
 /* Nền mint nằm sau cả hai ảnh, chỉ lộ ra ở khe giữa cạnh ảnh mới và ảnh cũ */
 ::view-transition-image-pair(root) {
-  background: linear-gradient(225deg, #99f6e4 0%, #5eead4 30%, #34d399 60%, #a7f3d0 100%);
-}
-.dark::view-transition-image-pair(root) {
-  background: linear-gradient(225deg, #5eead4 0%, #2dd4bf 35%, #10b981 70%, #6ee7b7 100%);
+  background: linear-gradient(225deg, hsl(var(--brand-2)) 0%, hsl(var(--primary)) 50%, hsl(var(--brand-2)) 100%);
 }
 
 ::view-transition-old(root) {

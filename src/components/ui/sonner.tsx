@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { Toaster as Sonner } from 'sonner'
 import { useTheme } from '@/hooks/useTheme'
 
@@ -5,10 +6,21 @@ type ToasterProps = React.ComponentProps<typeof Sonner>
 
 export function Toaster(props: ToasterProps) {
   const { theme } = useTheme()
+  const mobile = useSyncExternalStore(
+    (cb) => {
+      const m = window.matchMedia('(max-width: 767px)')
+      m.addEventListener('change', cb)
+      return () => m.removeEventListener('change', cb)
+    },
+    () => window.matchMedia('(max-width: 767px)').matches,
+  )
   return (
     <Sonner
       theme={theme}
-      position="top-center"
+      // Điện thoại: hiện ở dưới, ngay trên thanh "Câu trước/Câu tiếp", không che đầu màn hình
+      position={mobile ? 'bottom-center' : 'top-center'}
+      mobileOffset={{ bottom: 88 }}
+      duration={2200}
       richColors
       closeButton
       className="toaster group"
